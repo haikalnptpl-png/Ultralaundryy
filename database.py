@@ -145,6 +145,21 @@ CREATE INDEX IF NOT EXISTS idx_transaksi_tanggal ON transaksi(tanggal);
 CREATE INDEX IF NOT EXISTS idx_transaksi_pelanggan ON transaksi(id_pelanggan);
 CREATE INDEX IF NOT EXISTS idx_layanan_kategori ON layanan(id_kategori);
 CREATE INDEX IF NOT EXISTS idx_detail_layanan ON detail_transaksi(id_layanan);
+
+CREATE TABLE IF NOT EXISTS audit_log (
+    id_audit      INTEGER PRIMARY KEY AUTOINCREMENT,
+    waktu         TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    id_user       INTEGER REFERENCES user(id_user) ON DELETE SET NULL,
+    username      TEXT NOT NULL,
+    aksi          TEXT NOT NULL CHECK (length(trim(aksi)) > 0),
+    entitas       TEXT NOT NULL CHECK (length(trim(entitas)) > 0),
+    id_referensi  TEXT,
+    detail        TEXT NOT NULL DEFAULT '-'
+);
+
+CREATE INDEX IF NOT EXISTS idx_audit_waktu ON audit_log(waktu);
+CREATE INDEX IF NOT EXISTS idx_audit_user ON audit_log(id_user);
+CREATE INDEX IF NOT EXISTS idx_audit_aksi ON audit_log(aksi);
 """
 
 
@@ -295,6 +310,67 @@ def ubah_password(id_user: int, password_lama: str, password_baru: str) -> bool:
             (buat_hash(password_baru), id_user),
         )
         return True
+
+
+# --------------------------------------------------------------- audit log
+
+def catat_audit(id_user: int | None, username: str, aksi: str, entitas: str,
+                id_referensi: str | int | None = None, detail: str = "-") -> None:
+    """Menyimpan satu baris jejak audit ke tabel ``audit_log``."""
+    with koneksi() as conn:
+        conn.execute(
+            """INSERT INTO audit_log
+                   (id_user, username, aksi, entitas, id_referensi, detail)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (
+                id_user,
+                (username or "anonymous").strip(),
+                aksi.strip().upper(),
+                entitas.strip(),
+                str(id_referensi) if id_referensi is not None else None,
+                detail.strip() or "-",
+            ),
+        )
+
+
+def daftar_audit(batas: int = 200, id_user: int | None = None,
+                 aksi: str | None = None, entitas: str | None = None) -> list[dict]:
+    """Daftar jejak audit dengan filter opsional, urut terbaru di atas."""
+    kondisi: list[str] = []
+    params: list = []
+    if id_user is not None:
+        kondisi.append("id_user = ?")
+        params.append(id_user)
+    if aksi:
+        kondisi.append("aksi = ?")
+        params.append(aksi.strip().upper())
+    if entitas:
+        kondisi.append("entitas = ?")
+        params.append(entitas.strip())
+
+    where = " WHERE " + " AND ".join(kondisi) if kondisi else ""
+    sql = (
+        "SELECT id_audit, waktu, id_user, username, aksi, entitas, id_referensi, detail "
+        "FROM audit_log" + where + " ORDER BY waktu DESC, id_audit DESC LIMIT ?"
+    )
+    params.append(batas)
+    with koneksi() as conn:
+        return _baris(conn.execute(sql, params))
+
+
+def ringkasan_audit() -> dict:
+    """Hitung jumlah aksi audit per kategori untuk dashboard."""
+    with koneksi() as conn:
+        login = conn.execute(
+            "SELECT COUNT(*) FROM audit_log WHERE aksi = 'LOGIN'"
+        ).fetchone()[0]
+        transaksi = conn.execute(
+            "SELECT COUNT(*) FROM audit_log WHERE aksi = 'CREATE' AND entitas = 'TRANSAKSI'"
+        ).fetchone()[0]
+        pembatalan = conn.execute(
+            "SELECT COUNT(*) FROM audit_log WHERE aksi = 'BATAL'"
+        ).fetchone()[0]
+        return {"login": login, "transaksi": transaksi, "pembatalan": pembatalan}
 
 
 # --------------------------------------------------------------- data awal
@@ -653,8 +729,9 @@ def simpan_transaksi(kode_nota: str, tanggal: str, id_pelanggan: int,
 
 
 def daftar_nota(cari: str = "", id_user: int | None = None,
-               id_pembuat: int | None = None) -> list[dict]:
-    """Daftar nota; kasir dibatasi miliknya, owner dapat memfilter pembuat."""
+               id_pembuat: int | None = None,
+               mulai: str | None = None, sampai: str | None = None) -> list[dict]:
+    """Daftar nota; kasir dibatasi miliknya, owner dapat memfilter pembuat & periode."""
     kondisi: list[str] = []
     params: list = []
     if id_user is not None:
@@ -663,6 +740,12 @@ def daftar_nota(cari: str = "", id_user: int | None = None,
     if id_pembuat is not None:
         kondisi.append("t.id_user = ?")
         params.append(id_pembuat)
+    if mulai:
+        kondisi.append("t.tanggal >= ?")
+        params.append(mulai)
+    if sampai:
+        kondisi.append("t.tanggal <= ?")
+        params.append(sampai)
     if cari.strip():
         pola = f"%{cari.strip()}%"
         kondisi.append("(t.kode_nota LIKE ? OR p.nama_pelanggan LIKE ? OR u.nama_lengkap LIKE ?)")
@@ -900,6 +983,44 @@ def pendapatan_per_hari_rentang(mulai: str, sampai: str) -> list[dict]:
                 WHERE t.tanggal BETWEEN ? AND ?
                 GROUP BY t.tanggal
                 ORDER BY t.tanggal""",
+            (mulai, sampai),
+        ))
+
+
+def laporan_per_kategori_rentang(mulai: str, sampai: str) -> list[dict]:
+    """Pendapatan dan qty per kategori dalam rentang tanggal."""
+    with koneksi() as conn:
+        return _baris(conn.execute(
+            """SELECT k.nama_kategori,
+                      COALESCE(SUM(d.berat * d.harga_satuan), 0) AS total,
+                      COALESCE(SUM(d.berat), 0) AS berat,
+                      COUNT(DISTINCT t.id_transaksi) AS jumlah_nota
+                 FROM detail_transaksi d
+                 JOIN layanan l ON l.id_layanan = d.id_layanan
+                 JOIN kategori k ON k.id_kategori = l.id_kategori
+                 JOIN transaksi t ON t.id_transaksi = d.id_transaksi
+                WHERE t.tanggal BETWEEN ? AND ?
+                GROUP BY k.id_kategori
+                ORDER BY total DESC""",
+            (mulai, sampai),
+        ))
+
+
+def laporan_per_layanan_rentang(mulai: str, sampai: str) -> list[dict]:
+    """Pendapatan dan qty per layanan dalam rentang tanggal."""
+    with koneksi() as conn:
+        return _baris(conn.execute(
+            """SELECT l.nama_layanan, k.nama_kategori,
+                      COALESCE(SUM(d.berat * d.harga_satuan), 0) AS total,
+                      COALESCE(SUM(d.berat), 0) AS berat,
+                      COUNT(DISTINCT t.id_transaksi) AS jumlah_nota
+                 FROM detail_transaksi d
+                 JOIN layanan l ON l.id_layanan = d.id_layanan
+                 JOIN kategori k ON k.id_kategori = l.id_kategori
+                 JOIN transaksi t ON t.id_transaksi = d.id_transaksi
+                WHERE t.tanggal BETWEEN ? AND ?
+                GROUP BY l.id_layanan
+                ORDER BY total DESC""",
             (mulai, sampai),
         ))
 
