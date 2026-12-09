@@ -7,6 +7,11 @@ login multiuser berbasis peran, jejak audit, dan laporan berbasis periode.
 
 🔗 **Demo online:** https://ultralaundryy.streamlit.app/
 
+> ⚠️ Demo Streamlit Cloud memakai `laundry.db` yang ikut ter-commit. Kalau halaman
+> demo menampilkan error **"no such column"** / **"CHECK constraint failed"**, artinya
+> Cloud masih memakai DB lama: buka **Manage app → Reboot app** (atau Clear cache)
+> di dashboard Streamlit Cloud agar DB versi baru ikut ter-deploy.
+
 ---
 
 ## 🚀 Cara Menjalankan
