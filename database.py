@@ -134,7 +134,7 @@ CREATE TABLE IF NOT EXISTS user (
                    CHECK (length(trim(nama_lengkap)) > 0),
     password_hash  TEXT NOT NULL,
     role           TEXT NOT NULL DEFAULT 'kasir'
-                   CHECK (role IN ('owner', 'kasir')),
+                   CHECK (role IN ('owner', 'manager', 'kasir')),
     aktif          INTEGER NOT NULL DEFAULT 1
                    CHECK (aktif IN (0, 1)),
     dibuat_pada    TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
@@ -167,9 +167,19 @@ def _migrasi_multiuser(conn: sqlite3.Connection) -> None:
     kolom_user = {r["name"] for r in conn.execute("PRAGMA table_info(user)")}
     if "role" not in kolom_user:
         conn.execute(
-            "ALTER TABLE user ADD COLUMN role TEXT NOT NULL DEFAULT 'kasir' "
-            "CHECK (role IN ('owner', 'kasir'))"
+            "ALTER TABLE user ADD COLUMN role TEXT NOT NULL DEFAULT 'kasir'"
         )
+
+    # Skema lama membatasi role hanya ('owner','kasir'). SQLite tidak bisa
+    # mengubah CHECK, jadi tabel user dibangun ulang bila masih memakai
+    # pembatasan lama — sekarang ada tiga peran termasuk 'manager'.
+    sql_user = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'user'"
+    ).fetchone()
+    definisi = (sql_user["sql"] if sql_user else "") or ""
+    if "manager" not in definisi:
+        _bangun_ulang_tabel_user(conn)
+
     conn.execute("UPDATE user SET role = 'owner' WHERE lower(username) IN ('admin', 'owner')")
 
     kolom_transaksi = {r["name"] for r in conn.execute("PRAGMA table_info(transaksi)")}
@@ -178,6 +188,45 @@ def _migrasi_multiuser(conn: sqlite3.Connection) -> None:
             "ALTER TABLE transaksi ADD COLUMN id_user INTEGER "
             "REFERENCES user(id_user) ON DELETE RESTRICT"
         )
+
+
+def _bangun_ulang_tabel_user(conn: sqlite3.Connection) -> None:
+    """Membangun ulang tabel ``user`` agar CHECK role menerima 'manager'.
+
+    Foreign key dimatikan sementara karena SQLite tidak mendukung
+    ``ALTER TABLE ... DROP CONSTRAINT``.
+    """
+    lama = {r["name"] for r in conn.execute("PRAGMA table_info(user)")}
+    conn.execute("PRAGMA foreign_keys = OFF")
+    try:
+        conn.execute("ALTER TABLE user RENAME TO user_lama")
+        conn.executescript(
+            """
+            CREATE TABLE user (
+                id_user        INTEGER PRIMARY KEY AUTOINCREMENT,
+                username       TEXT NOT NULL UNIQUE COLLATE NOCASE
+                               CHECK (length(trim(username)) > 0),
+                nama_lengkap   TEXT NOT NULL
+                               CHECK (length(trim(nama_lengkap)) > 0),
+                password_hash  TEXT NOT NULL,
+                role           TEXT NOT NULL DEFAULT 'kasir'
+                               CHECK (role IN ('owner', 'manager', 'kasir')),
+                aktif          INTEGER NOT NULL DEFAULT 1
+                               CHECK (aktif IN (0, 1)),
+                dibuat_pada    TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+                terakhir_login TEXT
+            );
+            """
+        )
+        kolom_baru = [r["name"] for r in conn.execute("PRAGMA table_info(user)")]
+        kolom_ambil = [k for k in kolom_baru if k in lama]
+        daftar = ", ".join(kolom_ambil)
+        conn.execute(
+            f"INSERT INTO user ({daftar}) SELECT {daftar} FROM user_lama"
+        )
+        conn.execute("DROP TABLE user_lama")
+    finally:
+        conn.execute("PRAGMA foreign_keys = ON")
 
 
 def inisialisasi() -> None:
@@ -233,9 +282,10 @@ def verifikasi_password(password: str, hash_tersimpan: str) -> bool:
 
 
 def pastikan_user_awal(conn: sqlite3.Connection) -> None:
-    """Membuat akun owner dan empat kasir demo bila belum tersedia."""
+    """Membuat akun owner, manager, dan kasir demo bila belum tersedia."""
     akun = [
         ("admin", "Administrator", "admin123", "owner"),
+        ("manager", "Manajer Operasional", "Manajerksr0", "manager"),
         ("deyra", "Deyra Taftiar M. B", "Deyraksr1", "kasir"),
         ("haikal", "Haikal Ronaldo Napitupulu", "Haikalksr2", "kasir"),
         ("latifa", "Latifa Nafiah Putri", "Latifaksr3", "kasir"),
@@ -264,7 +314,7 @@ def tambah_akun(username: str, nama_lengkap: str, password: str,
         or not all(c.isalnum() or c == "_" for c in username)
     ):
         raise ValueError("Username 3–30 karakter, hanya huruf, angka, atau garis bawah.")
-    if role not in ("owner", "kasir"):
+    if role not in ("owner", "manager", "kasir"):
         raise ValueError("Peran akun tidak valid.")
     with koneksi() as conn:
         cur = conn.execute(
@@ -273,6 +323,61 @@ def tambah_akun(username: str, nama_lengkap: str, password: str,
             (username, nama_lengkap, buat_hash(password), role),
         )
         return cur.lastrowid
+
+
+def daftar_akun() -> list[dict]:
+    """Seluruh akun beserta peran, status, dan aktivitas login terakhir."""
+    with koneksi() as conn:
+        return _baris(conn.execute(
+            """SELECT u.id_user, u.username, u.nama_lengkap, u.role, u.aktif,
+                      u.dibuat_pada, u.terakhir_login,
+                      COUNT(t.id_transaksi) AS jumlah_nota
+                 FROM user u
+                 LEFT JOIN transaksi t ON t.id_user = u.id_user
+                GROUP BY u.id_user
+                ORDER BY CASE u.role WHEN 'owner' THEN 1
+                                     WHEN 'manager' THEN 2 ELSE 3 END,
+                         u.username"""
+        ))
+
+
+def akun_ber_id(id_user: int) -> dict | None:
+    with koneksi() as conn:
+        row = conn.execute(
+            "SELECT id_user, username, nama_lengkap, role, aktif FROM user WHERE id_user = ?",
+            (id_user,),
+        ).fetchone()
+        return dict(row) if row else None
+
+
+def set_aktif_akun(id_user: int, aktif: bool) -> bool:
+    """Mengaktifkan/menonaktifkan akun tanpa menghapus riwayat transaksinya."""
+    with koneksi() as conn:
+        cur = conn.execute(
+            "UPDATE user SET aktif = ? WHERE id_user = ?", (1 if aktif else 0, id_user)
+        )
+        return cur.rowcount > 0
+
+
+def ubah_role_akun(id_user: int, role: str) -> bool:
+    """Mengganti peran akun; hanya manager/owner yang dipanggil dari UI."""
+    if role not in ("owner", "manager", "kasir"):
+        raise ValueError("Peran akun tidak valid.")
+    with koneksi() as conn:
+        cur = conn.execute("UPDATE user SET role = ? WHERE id_user = ?", (role, id_user))
+        return cur.rowcount > 0
+
+
+def reset_password(id_user: int, password_baru: str) -> bool:
+    """Reset sandi oleh manager (tanpa perlu sandi lama)."""
+    if len(password_baru) < 6:
+        raise ValueError("Password minimal 6 karakter.")
+    with koneksi() as conn:
+        cur = conn.execute(
+            "UPDATE user SET password_hash = ? WHERE id_user = ?",
+            (buat_hash(password_baru), id_user),
+        )
+        return cur.rowcount > 0
 
 
 def cek_login(username: str, password: str) -> dict | None:

@@ -52,9 +52,87 @@ def test_user_awal_tersedia():
     assert owner is not None
     assert owner["role"] == "owner"
 
+    manager = database.cek_login("manager", "Manajerksr0")
+    assert manager is not None
+    assert manager["role"] == "manager"
+
     kasir = database.cek_login("deyra", "Deyraksr1")
     assert kasir is not None
     assert kasir["role"] == "kasir"
+
+
+# ------------------------------------------------------- peran & hak akses
+
+def test_tiga_peran_didukung():
+    """CHECK constraint role harus menerima kasir, manager, dan owner."""
+    for peran in ("kasir", "manager", "owner"):
+        database.tambah_akun(f"uji_{peran}", f"Uji {peran}", "sandi123", peran)
+        akun = database.cek_login(f"uji_{peran}", "sandi123")
+        assert akun["role"] == peran
+
+
+def test_role_tidak_valid_ditolak():
+    with pytest.raises(ValueError):
+        database.tambah_akun("uji_salah", "Uji Salah", "sandi123", "superadmin")
+
+
+def test_daftar_akun_urut_peran():
+    akun = database.daftar_akun()
+    peran = [a["role"] for a in akun]
+    assert peran[0] == "owner"
+    assert peran.index("manager") < peran.index("kasir")
+
+
+def test_ubah_role_akun():
+    kasir = database.cek_login("deyra", "Deyraksr1")
+    assert database.ubah_role_akun(kasir["id_user"], "manager")
+    assert database.akun_ber_id(kasir["id_user"])["role"] == "manager"
+
+    assert database.ubah_role_akun(kasir["id_user"], "kasir")
+    assert database.akun_ber_id(kasir["id_user"])["role"] == "kasir"
+
+
+def test_ubah_role_tidak_valid_ditolak():
+    kasir = database.cek_login("deyra", "Deyraksr1")
+    with pytest.raises(ValueError):
+        database.ubah_role_akun(kasir["id_user"], "admin")
+
+
+def test_nonaktif_akun_tidak_bisa_login():
+    kasir = database.cek_login("reva", "Revaksr4")
+    assert database.set_aktif_akun(kasir["id_user"], False)
+    assert database.cek_login("reva", "Revaksr4") is None
+
+    assert database.set_aktif_akun(kasir["id_user"], True)
+    assert database.cek_login("reva", "Revaksr4") is not None
+
+
+def test_reset_password_oleh_manager():
+    kasir = database.cek_login("latifa", "Latifaksr3")
+    assert database.reset_password(kasir["id_user"], "sandibaru1")
+    assert database.cek_login("latifa", "sandibaru1") is not None
+    assert database.cek_login("latifa", "Latifaksr3") is None
+
+
+def test_reset_password_terlalu_pendek():
+    kasir = database.cek_login("latifa", "Latifaksr3")
+    with pytest.raises(ValueError):
+        database.reset_password(kasir["id_user"], "abc")
+
+
+def test_manager_bisa_mencatat_nota():
+    """Manager mewarisi izin kasir untuk mencatat nota."""
+    manager = database.cek_login("manager", "Manajerksr0")
+    pel = database.tambah_pelanggan("Gita", "087777777777", "Jl. Teratai")
+    kat = database.tambah_kategori("Pakaian Manager", "")
+    lay = database.tambah_layanan("LYN-MGR", "Cuci Komplit Mgr", "kg", 7000, kat)
+
+    id_trx = database.simpan_transaksi(
+        "NOTA-MGR-001", "2026-12-07", pel, manager["id_user"],
+        [{"id_layanan": lay, "berat": 2.0}],
+    )
+    assert id_trx > 0
+    assert database.info_nota("NOTA-MGR-001")["username_kasir"] == "manager"
 
 
 def test_login_gagal_password_salah():

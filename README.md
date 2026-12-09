@@ -34,6 +34,7 @@ Data disimpan otomatis di file **`laundry.db`** (SQLite) di folder yang sama.
 | Peran | Username | Password |
 |---|---|---|
 | Owner | `admin` | `admin123` |
+| Manager | `manager` | `Manajerksr0` |
 | Kasir | `deyra` | `Deyraksr1` |
 | Kasir | `haikal` | `Haikalksr2` |
 | Kasir | `latifa` | `Latifaksr3` |
@@ -43,17 +44,41 @@ Data disimpan otomatis di file **`laundry.db`** (SQLite) di folder yang sama.
 
 ---
 
+## 🛡️ Matriks Izin Tindakan (3 Peran)
+
+| Tindakan | Kasir | Manager | Owner |
+|---|:---:|:---:|:---:|
+| Lihat barang, riwayat, dan dasbor operasional | ✅ | ✅ | ❌ |
+| Catat nota masuk / keluar | ✅ | ✅ | ❌ |
+| Ubah data barang (harga, kategori, layanan) | ❌ | ✅ | ❌ |
+| Batalkan / koreksi nota | ❌ | ✅ | ❌ |
+| Kelola akun (tambah, ubah peran, nonaktifkan) | ❌ | ✅ | ❌ |
+| Buka dasbor owner (beranda, grafik, laporan) | ❌ | ❌ | ✅ |
+| Ganti sandi sendiri | ✅ | ✅ | ✅ |
+
+**Owner bersifat baca-saja** untuk data bisnis: dapat membuka Beranda, Laporan, dan
+Jejak Audit, tetapi **tidak** dapat mencatat nota, mengubah barang, atau membatalkan
+nota. **Manager mewarisi seluruh izin Kasir** dan menambah kewenangan master data,
+koreksi nota, serta kelola akun.
+
+> Izin didefinisikan satu kali di `IZIN` (dict tindakan → peran) pada `app.py`, lalu
+> dipakai untuk menyusun menu **dan** dijaga ulang lewat `butuh()` di setiap aksi —
+> jadi menyembunyikan menu saja tidak cukup untuk melewati aturan.
+
+---
+
 ## 📁 Struktur File
 
 | File | Isi |
 |---|---|
-| `app.py` | Antarmuka Streamlit: login, menu owner/kasir, form, tabel, nota, laporan, audit |
+| `app.py` | Antarmuka Streamlit: login, menu per peran, form, tabel, nota, laporan, audit, kelola akun |
 | `database.py` | Lapisan data SQLite: skema tabel, seed data, CRUD, query pelaporan, audit log |
 | `laundry.db` | Basis data SQLite (dibuat otomatis saat pertama dijalankan) |
-| `test_app.py` | Pengujian otomatis dengan pytest |
+| `test_app.py` | Pengujian otomatis dengan pytest (23 test) |
 | `.streamlit/config.toml` | Konfigurasi tema (warna tombol, latar, font) |
 | `jalankan.bat` | Launcher cepat untuk versi Streamlit (Windows) |
 | `requirements.txt` | Daftar dependensi Python |
+
 
 ---
 
@@ -79,16 +104,20 @@ Laporan operasional berdasarkan **periode tanggal** yang dipilih:
 - Daftar transaksi per periode (dapat diunduh CSV).
 - Performa layanan per periode.
 
-### 4. 👥 Data Pelanggan
-5 tab: Daftar (dengan pencarian & unduh CSV), Tambah, Ubah, Hapus, dan Riwayat
-Transaksi. Nomor HP **wajib unik** dan divalidasi 10–14 digit.
+### 4. 👥 Data Pelanggan (Kasir, Manager, Owner)
+Tab yang tampil menyesuaikan peran:
+- **Manager** — 5 tab: Daftar (cari & unduh CSV), Tambah, Ubah, Hapus, Riwayat.
+- **Kasir** — Daftar, Tambah (untuk pelanggan baru saat nota pertama), Riwayat.
+- **Owner** — baca-saja: Daftar dan Riwayat.
 
-### 5. 🧺 Kategori & Layanan (Owner)
+Nomor HP **wajib unik** dan divalidasi 10–14 digit.
+
+### 5. 🧺 Kategori & Layanan (Manager)
 Master data dua tingkat. Kategori memiliki **layanan anak** dengan tarif per kg/pcs.
 Layanan dapat di-nonaktifkan (tidak muncul di pilihan transaksi baru, tetapi nota
-lama tetap utuh).
+lama tetap utuh). Hanya Manager yang dapat mengubah harga, kategori, dan layanan.
 
-### 6. 🛒 Kasir
+### 6. 🛒 Kasir (Kasir, Manager)
 Alur 3 langkah berstruktur:
 1. **Data Nota** — pilih pelanggan, tanggal, kode nota otomatis per akun kasir.
 2. **Tambah Cucian** — pilih kategori → layanan → berat/jumlah → tombol **➕ Tambah**
@@ -97,31 +126,46 @@ Alur 3 langkah berstruktur:
 
 Keranjang disimpan di `st.session_state` dan baru ditulis ke database saat nota
 disimpan. Tersedia struk nota cetak (HTML) dan unduh nota (.TXT) / riwayat (.CSV).
+Pembatalan nota tersedia untuk **Manager**; Kasir hanya melihat riwayat miliknya.
 
-### 7. 🔒 Jejak Audit (Owner)
+### 7. 🔐 Kelola Akun (Manager)
+- Tambah akun Kasir atau Manager baru.
+- Ubah peran akun (Kasir ↔ Manager).
+- Aktifkan/nonaktifkan akun tanpa menghapus riwayat transaksinya.
+- Reset sandi akun lain.
+- Akun **Owner dikunci** dari halaman ini agar pemilik tidak bisa terkunci di luar.
+
+### 8. 🔒 Jejak Audit (Owner)
 Catatan seluruh aksi pengguna:
-- Login/logout
+- Login/logout dan kegagalan login
 - Pembuatan, perubahan, penghapusan data pelanggan/kategori/layanan
-- Pembuatan dan **pembatalan** nota
-- Perubahan password dan pendaftaran akun
+- Pembuatan dan **pembatalan** nota (beserta alasan)
+- Perubahan peran, status akun, dan reset sandi
 
 Filter tersedia berdasarkan aksi, entitas, dan jumlah baris.
+
+### 9. 📘 Panduan Akses (Owner)
+Ringkasan matriks izin tiga peran beserta penjelasan tugas masing-masing peran.
 
 ---
 
 ## 👤 Hak Akses Berbasis Peran
 
-| Fitur | Owner | Kasir |
-|---|---|---|
-| Beranda | ✅ | ❌ |
-| Laporan | ✅ | ❌ |
-| Data Pelanggan | ✅ | ✅ |
-| Kategori & Layanan | ✅ | ❌ |
-| Kasir | ✅ | ✅ |
-| Jejak Audit | ✅ | ❌ |
-| Ubah password sendiri | ✅ | ✅ |
+| Fitur | Kasir | Manager | Owner |
+|---|:---:|:---:|:---:|
+| Beranda | ❌ | ❌ | ✅ |
+| Laporan | ❌ | ❌ | ✅ |
+| Data Pelanggan | Baca + tambah | Penuh | Baca-saja |
+| Kategori & Layanan | ❌ | ✅ | ❌ |
+| Kasir (catat nota) | ✅ | ✅ | Baca riwayat saja |
+| Kelola Akun | ❌ | ✅ | ❌ |
+| Jejak Audit | ❌ | ❌ | ✅ |
+| Panduan Akses | ❌ | ❌ | ✅ |
+| Ubah password sendiri | ✅ | ✅ | ✅ |
 
-Aksi tanpa izin ditolak oleh antarmuka.
+Aksi tanpa izin ditolak oleh antarmuka **dan** dijaga ulang di sisi aksi lewat
+fungsi `butuh()` — menyembunyikan menu saja tidak cukup.
+
 
 ---
 
@@ -142,7 +186,7 @@ PELANGGAN ──1:N──> TRANSAKSI      │             id_layanan)      │
 
 | Tabel | Kolom | Catatan |
 |---|---|---|
-| `user` | id_user, username, nama_lengkap, password_hash, role, aktif | `username` UNIQUE; role `owner`/`kasir` |
+| `user` | id_user, username, nama_lengkap, password_hash, role, aktif | `username` UNIQUE; role `owner`/`manager`/`kasir` |
 | `kategori` | id_kategori, nama_kategori, keterangan | `nama_kategori` UNIQUE |
 | `layanan` | id_layanan, kode_layanan, nama_layanan, satuan, tarif_per_kg, **id_kategori**, aktif | `kode_layanan` UNIQUE, FK ke kategori |
 | `pelanggan` | id_pelanggan, nama_pelanggan, **no_hp**, alamat | `no_hp` UNIQUE |
@@ -167,17 +211,24 @@ PELANGGAN ──1:N──> TRANSAKSI      │             id_layanan)      │
 | Berat layanan sama dalam 1 nota | Digabung otomatis |
 | Nota tanpa baris | Ditolak |
 | Kenaikan tarif | Nota lama **tidak** berubah (harga tersimpan di baris detail) |
-| Aksi tanpa izin peran | Ditolak oleh UI |
-| Pembatalan nota | Hanya owner atau pembuat nota yang boleh |
+| Aksi tanpa izin peran | Ditolak oleh UI dan dijaga ulang lewat `butuh()` |
+| Pembatalan nota | Hanya Manager yang boleh |
+| Owner mengubah data bisnis | Ditolak — Owner bersifat baca-saja |
+| Manager mengubah peran Owner | Ditolak — akun Owner dikunci |
+| Akun dinonaktifkan | Tidak bisa login, riwayat transaksi tetap utuh |
 
 ---
 
 ## 🧪 Verifikasi Otomatis
 
 ```bash
-# Jalankan seluruh pengujian
+# Jalankan seluruh pengujian (23 test)
 python -m pytest test_app.py -v
 ```
+
+Cakupan pengujian: autentikasi, tiga peran (kasir/manager/owner), ubah peran,
+aktif/nonaktif akun, reset sandi, CRUD pelanggan/kategori/layanan, transaksi,
+pembatalan nota, jejak audit, dan laporan periode.
 
 Foreign key SQLite (`PRAGMA foreign_keys = ON`) selalu aktif, sehingga seluruh
 aturan referensi benar-benar ditegakkan oleh mesin database — bukan sekadar

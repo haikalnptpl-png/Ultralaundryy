@@ -428,6 +428,78 @@ st.markdown(CSS, unsafe_allow_html=True)
 
 # ------------------------------------------------------------------ utilitas
 
+# --------------------------------------------------------- matriks izin (RBAC)
+#
+# Model tiga peran sesuai materi "Mengapa Aplikasi Perlu Banyak Peran?":
+#
+#   KASIR    — mencatat transaksi dan melihat riwayat.
+#   MANAGER  — semua yang kasir boleh, ditambah mengubah master data
+#              (kategori, layanan/harga) dan mengelola akun kasir.
+#   OWNER    — baca-saja. Hanya membuka dasbor/laporan; tidak mencatat,
+#              tidak mengubah data bisnis, tidak mengelola akun.
+#
+# Izin didefinisikan sekali di sini lalu dipakai untuk menyusun menu dan
+# menjaga setiap aksi agar tidak bisa dijalankan peran yang tidak berhak.
+
+KASIR, MANAGER, OWNER = "kasir", "manager", "owner"
+
+# Tindakan -> peran yang boleh melakukannya.
+IZIN: dict[str, set[str]] = {
+    # Membaca operasional harian
+    "lihat_operasional": {KASIR, MANAGER},
+    # Mencatat nota masuk/keluar
+    "catat_nota": {KASIR, MANAGER},
+    "lihat_riwayat": {KASIR, MANAGER},
+    # Data pelanggan: dibaca untuk keperluan nota, diubah hanya manager
+    "lihat_pelanggan": {KASIR, MANAGER, OWNER},
+    "kelola_pelanggan": {MANAGER},
+    # Master data barang/layanan (harga, kategori)
+    "kelola_barang": {MANAGER},
+    # Koreksi transaksi
+    "batalkan_nota": {MANAGER},
+    # Kelola akun orang lain
+    "kelola_akun": {MANAGER},
+    # Dasbor & laporan pemilik usaha
+    "dasbor_owner": {OWNER},
+    # Sandi sendiri
+    "ubah_sandi": {KASIR, MANAGER, OWNER},
+}
+
+LABEL_PERAN = {KASIR: "Kasir", MANAGER: "Manager", OWNER: "Owner"}
+
+# Ringkasan matriks izin untuk ditampilkan di halaman Bantuan.
+MATRIKS_IZIN = [
+    ("Lihat barang, riwayat, dan dasbor operasional", True, True, False),
+    ("Catat nota masuk / keluar", True, True, False),
+    ("Ubah data barang (harga, kategori, layanan)", False, True, False),
+    ("Batalkan / koreksi nota", False, True, False),
+    ("Kelola akun kasir", False, True, False),
+    ("Buka dasbor owner (beranda, grafik, laporan)", False, False, True),
+    ("Ganti sandi sendiri", True, True, True),
+]
+
+
+def boleh(peran: str, tindakan: str) -> bool:
+    """True bila peran memiliki izin untuk tindakan tersebut."""
+    return peran in IZIN.get(tindakan, set())
+
+
+def peran_sekarang() -> str:
+    """Peran pengguna yang sedang masuk (string kosong bila belum login)."""
+    return (st.session_state.get("user") or {}).get("role", "")
+
+
+def butuh(tindakan: str) -> bool:
+    """Penjaga aksi: tampilkan peringatan dan kembalikan False bila ditolak."""
+    if boleh(peran_sekarang(), tindakan):
+        return True
+    st.error(
+        "🔒 **Akses ditolak.** Peran **"
+        f"{LABEL_PERAN.get(peran_sekarang(), 'Tamu')}** tidak memiliki izin untuk tindakan ini."
+    )
+    return False
+
+
 def rupiah(nilai) -> str:
     """Format angka menjadi mata uang Rupiah, mis. 117000 -> 'Rp117.000'."""
     try:
@@ -677,6 +749,37 @@ def halaman_login() -> None:
 
 # -------------------------------------------------------------------- sidebar
 
+def menu_untuk(peran: str) -> list[str]:
+    """Menyusun menu navigasi sesuai izin peran.
+
+    Menu dibangun dari matriks ``IZIN`` sehingga tidak mungkin ada peran
+    yang melihat menu untuk tindakan yang tidak boleh dilakukannya.
+    """
+    daftar: list[str] = []
+
+    if boleh(peran, "dasbor_owner"):
+        daftar.append("🏠  Beranda")
+        daftar.append("📊  Laporan")
+
+    if boleh(peran, "lihat_operasional") or boleh(peran, "dasbor_owner"):
+        daftar.append("🛒  Kasir")
+
+    if boleh(peran, "lihat_pelanggan"):
+        daftar.append("👥  Data Pelanggan")
+
+    if boleh(peran, "kelola_barang"):
+        daftar.append("🧺  Kategori & Layanan")
+
+    if boleh(peran, "kelola_akun"):
+        daftar.append("🔐  Kelola Akun")
+
+    if boleh(peran, "dasbor_owner"):
+        daftar.append("🔒  Jejak Audit")
+        daftar.append("📘  Panduan Akses")
+
+    return daftar or ["🛒  Kasir"]
+
+
 def bangun_sidebar() -> str:
     with st.sidebar:
         st.markdown(
@@ -694,26 +797,25 @@ def bangun_sidebar() -> str:
         st.markdown("---")
         st.markdown("**🧭 NAVIGASI**")
         u = st.session_state.get("user", {})
-        menu_owner = [
-            "🏠  Beranda", "📊  Laporan", "👥  Data Pelanggan",
-            "🧺  Kategori & Layanan", "🛒  Kasir", "🔒  Jejak Audit",
-        ]
-        menu_kasir = ["👥  Data Pelanggan", "🛒  Kasir"]
+        peran = u.get("role", "")
         menu = st.radio(
             "Menu utama",
-            menu_owner if u.get("role") == "owner" else menu_kasir,
+            menu_untuk(peran),
             label_visibility="collapsed",
             key="menu_utama",
         )
         st.markdown("---")
-        label_peran = "Owner" if u.get("role") == "owner" else "Kasir"
+        label_peran = LABEL_PERAN.get(peran, "Tamu")
+        ikon_peran = {"owner": "👑", "manager": "🗂️", "kasir": "🧑‍💼"}.get(peran, "👤")
+        badge = "baca-saja" if peran == OWNER else "akses operasional"
         st.markdown(
             f"""
             <div class="sb-user">
-              <div class="sb-user-ava">👤</div>
+              <div class="sb-user-ava">{ikon_peran}</div>
               <div>
                 <div class="sb-user-nama">{escape(u.get('nama_lengkap', ''))}</div>
                 <div class="sb-user-user">@{escape(u.get('username', ''))} · {label_peran}</div>
+                <div class="sb-user-user" style="color:#7DD3FC;font-size:.7rem">({badge})</div>
               </div>
             </div>
             """,
@@ -762,6 +864,8 @@ def bangun_sidebar() -> str:
 # ------------------------------------------------------------------- BERANDA
 
 def halaman_beranda() -> None:
+    if not butuh("dasbor_owner"):
+        return
     tampilkan_flash()
     st.markdown(
         f"""
@@ -1000,7 +1104,10 @@ def halaman_beranda() -> None:
 # ------------------------------------------------------- HALAMAN DATA PELANGGAN
 
 def halaman_pelanggan() -> None:
+    if not butuh("lihat_pelanggan"):
+        return
     tampilkan_flash()
+    boleh_kelola = boleh(peran_sekarang(), "kelola_pelanggan")
     st.markdown(
         """
         <div class="hero">
@@ -1014,9 +1121,26 @@ def halaman_pelanggan() -> None:
         unsafe_allow_html=True,
     )
 
-    tab_daftar, tab_tambah, tab_ubah, tab_hapus, tab_riwayat = st.tabs(
-        ["📋 Daftar Pelanggan", "➕ Tambah", "✏️ Ubah", "🗑️ Hapus", "🧾 Riwayat Transaksi"]
-    )
+    if boleh_kelola:
+        daftar_tab = ["📋 Daftar Pelanggan", "➕ Tambah", "✏️ Ubah", "🗑️ Hapus", "🧾 Riwayat Transaksi"]
+    else:
+        # Kasir hanya membaca & mendaftarkan pelanggan (mis. saat nota pertama),
+        # Owner hanya membaca.
+        daftar_tab = ["📋 Daftar Pelanggan", "➕ Tambah", "🧾 Riwayat Transaksi"]
+
+    tab_daftar, tab_tambah, *tab_lain = st.tabs(daftar_tab)
+    if boleh_kelola:
+        tab_ubah, tab_hapus, tab_riwayat = tab_lain
+    else:
+        tab_ubah = tab_hapus = None
+        tab_riwayat = tab_lain[0]
+
+    if not boleh_kelola:
+        st.caption(
+            "🔒 Peran **"
+            f"{LABEL_PERAN.get(peran_sekarang(), '-')}** hanya dapat membaca data pelanggan; "
+            "perubahan data pelanggan adalah kewenangan Manager."
+        )
 
     # ------------------------------------------------------------- daftar
     with tab_daftar:
@@ -1094,80 +1218,82 @@ def halaman_pelanggan() -> None:
                     st.error(f"❌ Gagal menyimpan: {pesan_database(e)}")
 
     # --------------------------------------------------------------- ubah
-    with tab_ubah:
-        st.markdown(
-            '<div class="section-title"><span class="bar"></span>Ubah Data Pelanggan</div>',
-            unsafe_allow_html=True,
-        )
-        semua = database.daftar_pelanggan()
-        if not semua:
-            st.info("Belum ada pelanggan yang dapat diubah.")
-        else:
-            peta_pel_ubah = {d["id_pelanggan"]: f'{d["nama_pelanggan"]} · {d["no_hp"]}' for d in semua}
-            idx = st.selectbox(
-                "Pilih pelanggan", list(peta_pel_ubah), format_func=lambda i: peta_pel_ubah[i], key="ubah_pelanggan_pilih"
+    if tab_ubah is not None:
+        with tab_ubah:
+            st.markdown(
+                '<div class="section-title"><span class="bar"></span>Ubah Data Pelanggan</div>',
+                unsafe_allow_html=True,
             )
-            lama = database.pelanggan_ber_id(idx)
-            with st.form("form_ubah_pelanggan", border=False):
-                c1, c2 = st.columns(2)
-                # key unik per pelanggan agar isi form ikut berubah saat
-                # pelanggan yang dipilih diganti.
-                nama = c1.text_input(
-                    "Nama Pelanggan *", value=lama["nama_pelanggan"], key=f"up_nama_{idx}"
+            semua = database.daftar_pelanggan()
+            if not semua:
+                st.info("Belum ada pelanggan yang dapat diubah.")
+            else:
+                peta_pel_ubah = {d["id_pelanggan"]: f'{d["nama_pelanggan"]} · {d["no_hp"]}' for d in semua}
+                idx = st.selectbox(
+                    "Pilih pelanggan", list(peta_pel_ubah), format_func=lambda i: peta_pel_ubah[i], key="ubah_pelanggan_pilih"
                 )
-                no_hp = c2.text_input("Nomor HP *", value=lama["no_hp"], key=f"up_hp_{idx}")
-                alamat = st.text_input("Alamat *", value=lama["alamat"], key=f"up_alamat_{idx}")
-                st.markdown("")
-                simpan = st.form_submit_button("💾 Simpan Perubahan", type="primary")
-            if simpan:
-                if not nama.strip() or not no_hp.strip() or not alamat.strip():
-                    st.error("Nama, nomor HP, dan alamat wajib diisi.")
-                elif not no_hp.strip().isdigit() or not 10 <= len(no_hp.strip()) <= 14:
-                    st.error("Nomor HP harus berupa angka dan terdiri dari 10 sampai 14 digit.")
-                else:
-                    try:
-                        database.ubah_pelanggan(idx, nama, no_hp, alamat)
-                        audit(st.session_state.get("user"), "UPDATE", "PELANGGAN",
-                              id_referensi=idx,
-                              detail=f"nama={nama.strip()}; hp={no_hp.strip()}")
-                        flash("✅ Data pelanggan berhasil diperbarui.")
-                        st.rerun()
-                    except sqlite3.IntegrityError as e:
-                        audit(st.session_state.get("user"), "GAGAL_UPDATE", "PELANGGAN",
-                              id_referensi=idx, detail=f"alasan={pesan_database(e)}")
-                        st.error(f"❌ Gagal memperbarui: {pesan_database(e)}")
+                lama = database.pelanggan_ber_id(idx)
+                with st.form("form_ubah_pelanggan", border=False):
+                    c1, c2 = st.columns(2)
+                    # key unik per pelanggan agar isi form ikut berubah saat
+                    # pelanggan yang dipilih diganti.
+                    nama = c1.text_input(
+                        "Nama Pelanggan *", value=lama["nama_pelanggan"], key=f"up_nama_{idx}"
+                    )
+                    no_hp = c2.text_input("Nomor HP *", value=lama["no_hp"], key=f"up_hp_{idx}")
+                    alamat = st.text_input("Alamat *", value=lama["alamat"], key=f"up_alamat_{idx}")
+                    st.markdown("")
+                    simpan = st.form_submit_button("💾 Simpan Perubahan", type="primary")
+                if simpan:
+                    if not nama.strip() or not no_hp.strip() or not alamat.strip():
+                        st.error("Nama, nomor HP, dan alamat wajib diisi.")
+                    elif not no_hp.strip().isdigit() or not 10 <= len(no_hp.strip()) <= 14:
+                        st.error("Nomor HP harus berupa angka dan terdiri dari 10 sampai 14 digit.")
+                    else:
+                        try:
+                            database.ubah_pelanggan(idx, nama, no_hp, alamat)
+                            audit(st.session_state.get("user"), "UPDATE", "PELANGGAN",
+                                  id_referensi=idx,
+                                  detail=f"nama={nama.strip()}; hp={no_hp.strip()}")
+                            flash("✅ Data pelanggan berhasil diperbarui.")
+                            st.rerun()
+                        except sqlite3.IntegrityError as e:
+                            audit(st.session_state.get("user"), "GAGAL_UPDATE", "PELANGGAN",
+                                  id_referensi=idx, detail=f"alasan={pesan_database(e)}")
+                            st.error(f"❌ Gagal memperbarui: {pesan_database(e)}")
 
     # -------------------------------------------------------------- hapus
-    with tab_hapus:
-        st.markdown(
-            '<div class="section-title"><span class="bar"></span>Hapus Pelanggan</div>',
-            unsafe_allow_html=True,
-        )
-        st.warning("Pelanggan yang masih memiliki nota transaksi **tidak bisa dihapus** (aturan ON DELETE RESTRICT).")
-        semua = database.daftar_pelanggan()
-        if not semua:
-            st.info("Belum ada pelanggan yang dapat dihapus.")
-        else:
-            peta_pel_hapus = {d["id_pelanggan"]: f'{d["nama_pelanggan"]} · {d["no_hp"]}' for d in semua}
-            idx = st.selectbox("Pilih pelanggan", list(peta_pel_hapus), format_func=lambda i: peta_pel_hapus[i], key="hapus_pelanggan_pilih")
-            info = database.pelanggan_ber_id(idx)
-            st.caption(f"{info['nama_pelanggan']} — {info['no_hp']} — {info['alamat']}")
-            yakin = st.checkbox("Ya, saya yakin ingin menghapus pelanggan ini")
-            if st.button("🗑️ Hapus Pelanggan", type="primary"):
-                if not yakin:
-                    st.error("Centang kotak konfirmasi terlebih dahulu.")
-                else:
-                    try:
-                        if database.hapus_pelanggan(idx):
-                            audit(st.session_state.get("user"), "DELETE", "PELANGGAN",
-                                  id_referensi=idx,
-                                  detail=f"nama={info['nama_pelanggan']}; hp={info['no_hp']}")
-                            flash("✅ Pelanggan berhasil dihapus.")
-                            st.rerun()
-                    except sqlite3.IntegrityError as e:
-                        audit(st.session_state.get("user"), "GAGAL_DELETE", "PELANGGAN",
-                              id_referensi=idx, detail=f"alasan={pesan_database(e)}")
-                        st.error(f"❌ Gagal menghapus: {pesan_database(e)}")
+    if tab_hapus is not None:
+        with tab_hapus:
+            st.markdown(
+                '<div class="section-title"><span class="bar"></span>Hapus Pelanggan</div>',
+                unsafe_allow_html=True,
+            )
+            st.warning("Pelanggan yang masih memiliki nota transaksi **tidak bisa dihapus** (aturan ON DELETE RESTRICT).")
+            semua = database.daftar_pelanggan()
+            if not semua:
+                st.info("Belum ada pelanggan yang dapat dihapus.")
+            else:
+                peta_pel_hapus = {d["id_pelanggan"]: f'{d["nama_pelanggan"]} · {d["no_hp"]}' for d in semua}
+                idx = st.selectbox("Pilih pelanggan", list(peta_pel_hapus), format_func=lambda i: peta_pel_hapus[i], key="hapus_pelanggan_pilih")
+                info = database.pelanggan_ber_id(idx)
+                st.caption(f"{info['nama_pelanggan']} — {info['no_hp']} — {info['alamat']}")
+                yakin = st.checkbox("Ya, saya yakin ingin menghapus pelanggan ini")
+                if st.button("🗑️ Hapus Pelanggan", type="primary"):
+                    if not yakin:
+                        st.error("Centang kotak konfirmasi terlebih dahulu.")
+                    else:
+                        try:
+                            if database.hapus_pelanggan(idx):
+                                audit(st.session_state.get("user"), "DELETE", "PELANGGAN",
+                                      id_referensi=idx,
+                                      detail=f"nama={info['nama_pelanggan']}; hp={info['no_hp']}")
+                                flash("✅ Pelanggan berhasil dihapus.")
+                                st.rerun()
+                        except sqlite3.IntegrityError as e:
+                            audit(st.session_state.get("user"), "GAGAL_DELETE", "PELANGGAN",
+                                  id_referensi=idx, detail=f"alasan={pesan_database(e)}")
+                            st.error(f"❌ Gagal menghapus: {pesan_database(e)}")
 
     # ------------------------------------------------------------ riwayat
     with tab_riwayat:
@@ -1185,7 +1311,7 @@ def halaman_pelanggan() -> None:
                 idx,
                 id_user=(
                     st.session_state["user"]["id_user"]
-                    if st.session_state["user"]["role"] == "kasir"
+                    if peran_sekarang() == KASIR
                     else None
                 ),
             )
@@ -1218,6 +1344,8 @@ def halaman_pelanggan() -> None:
 # ------------------------------------------------ HALAMAN KATEGORI & LAYANAN
 
 def halaman_kategori_layanan() -> None:
+    if not butuh("kelola_barang"):
+        return
     tampilkan_flash()
     st.markdown(
         """
@@ -1563,8 +1691,13 @@ def tampilkan_nota(kode_nota: str) -> None:
 
 
 def halaman_kasir() -> None:
+    # Kasir & manager boleh mencatat; owner hanya membaca riwayat.
+    if not (boleh(peran_sekarang(), "catat_nota") or boleh(peran_sekarang(), "dasbor_owner")):
+        butuh("catat_nota")
+        return
     tampilkan_flash()
     user = st.session_state["user"]
+    boleh_catat = boleh(peran_sekarang(), "catat_nota")
     st.markdown(
         """
         <div class="hero">
@@ -1578,253 +1711,269 @@ def halaman_kasir() -> None:
         unsafe_allow_html=True,
     )
 
+    if not boleh_catat:
+        st.info(
+            "👑 **Mode baca-saja.** Peran Owner dapat menelusuri seluruh riwayat nota "
+            "dan membuka rinciannya, tetapi tidak dapat mencatat atau membatalkan nota."
+        )
+
     if "keranjang" not in st.session_state:
         bersihkan_keranjang()
 
-    tab_kasir, tab_riwayat = st.tabs(["🛒 Nota Baru", "🧾 Riwayat Transaksi"])
+    if boleh_catat:
+        tab_kasir, tab_riwayat = st.tabs(["🛒 Nota Baru", "🧾 Riwayat Transaksi"])
+    else:
+        tab_riwayat, = st.tabs(["🧾 Riwayat Transaksi"])
+        tab_kasir = None
 
     # -------------------------------------------------------------- kasir
-    with tab_kasir:
-        pelanggan = database.daftar_pelanggan()
-        kategori = database.daftar_kategori()
-        layanan = database.daftar_layanan_aktif()
+    if tab_kasir is not None:
+        with tab_kasir:
+            pelanggan = database.daftar_pelanggan()
+            kategori = database.daftar_kategori()
+            layanan = database.daftar_layanan_aktif()
 
-        if not pelanggan:
-            st.warning("⚠️ Belum ada pelanggan. Daftarkan pelanggan dulu di menu **Data Pelanggan**.")
-            return
-        if not kategori:
-            st.warning("⚠️ Belum ada kategori. Tambahkan kategori dulu di menu **Kategori & Layanan**.")
-            return
-        if not layanan:
-            st.warning("⚠️ Belum ada layanan aktif. Tambahkan layanan dulu di menu **Kategori & Layanan**.")
-            return
+            if not pelanggan:
+                st.warning("⚠️ Belum ada pelanggan. Daftarkan pelanggan dulu di menu **Data Pelanggan**.")
+                return
+            if not kategori:
+                st.warning("⚠️ Belum ada kategori. Tambahkan kategori dulu di menu **Kategori & Layanan**.")
+                return
+            if not layanan:
+                st.warning("⚠️ Belum ada layanan aktif. Tambahkan layanan dulu di menu **Kategori & Layanan**.")
+                return
 
-        # -- Bagian 1: data nota
-        st.markdown(
-            '<div class="section-title"><span class="bar"></span>1️⃣ Data Nota</div>',
-            unsafe_allow_html=True,
-        )
-        peta_pelanggan = {p["id_pelanggan"]: f'{p["nama_pelanggan"]} · {p["no_hp"]}' for p in pelanggan}
-        p1, p2, p3 = st.columns([3, 2, 2])
-        with p1:
-            id_pelanggan = st.selectbox(
-                "Pelanggan *", list(peta_pelanggan), format_func=lambda i: peta_pelanggan[i]
+            # -- Bagian 1: data nota
+            st.markdown(
+                '<div class="section-title"><span class="bar"></span>1️⃣ Data Nota</div>',
+                unsafe_allow_html=True,
             )
-        with p2:
-            tanggal = st.date_input("Tanggal *", value=date.today())
-        with p3:
-            kode_nota = st.text_input(
-                "Kode Nota Otomatis *",
-                value=database.kode_nota_berikutnya(user["id_user"]),
-                disabled=True,
-                help="Nomor nota dibuat otomatis dan berlanjut sesuai akun kasir.",
-            )
-
-        # -- Bagian 2: tambah cucian
-        st.markdown(
-            '<div class="section-title"><span class="bar"></span>2️⃣ Tambah Cucian ke Keranjang</div>',
-            unsafe_allow_html=True,
-        )
-        peta_kategori = {k["id_kategori"]: k["nama_kategori"] for k in kategori}
-        id_kategori = st.selectbox(
-            "Kategori Cucian *", list(peta_kategori), format_func=lambda i: peta_kategori[i]
-        )
-
-        layanan_kategori = [l for l in layanan if l["id_kategori"] == id_kategori]
-        if not layanan_kategori:
-            st.warning(f"Tidak ada layanan aktif pada kategori **{peta_kategori[id_kategori]}**.")
-        else:
-            peta_layanan = {
-                l["id_layanan"]: f'{l["nama_layanan"]} — {rupiah(l["tarif_per_kg"])}/{l["satuan"]}'
-                for l in layanan_kategori
-            }
-            b1, b2, b3 = st.columns([3, 2, 1.6])
-            meta_layanan = {l["id_layanan"]: l for l in layanan_kategori}
-            with b1:
-                id_layanan = st.selectbox(
-                    "Layanan *",
-                    list(peta_layanan),
-                    format_func=lambda i: peta_layanan[i],
-                    key=f"kasir_layanan_{id_kategori}",
+            peta_pelanggan = {p["id_pelanggan"]: f'{p["nama_pelanggan"]} · {p["no_hp"]}' for p in pelanggan}
+            p1, p2, p3 = st.columns([3, 2, 2])
+            with p1:
+                id_pelanggan = st.selectbox(
+                    "Pelanggan *", list(peta_pelanggan), format_func=lambda i: peta_pelanggan[i]
                 )
-            with b2:
-                satuan_l = meta_layanan[id_layanan]["satuan"]
-                if satuan_l == "pcs":
-                    berat = st.number_input(
-                        "Jumlah (pcs) *", min_value=0.0, step=1.0, value=1.0,
-                        format="%.0f", key=f"kasir_qty_{id_kategori}",
-                    )
-                else:
-                    berat = st.number_input(
-                        "Berat (kg) *", min_value=0.0, step=0.5, value=1.0,
-                        format="%.1f", key=f"kasir_qty_{id_kategori}",
-                    )
-            with b3:
-                st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
-                tambah = st.button("➕ Tambah", type="primary", width="stretch")
+            with p2:
+                tanggal = st.date_input("Tanggal *", value=date.today())
+            with p3:
+                kode_nota = st.text_input(
+                    "Kode Nota Otomatis *",
+                    value=database.kode_nota_berikutnya(user["id_user"]),
+                    disabled=True,
+                    help="Nomor nota dibuat otomatis dan berlanjut sesuai akun kasir.",
+                )
 
-            if tambah:
-                if berat <= 0:
-                    st.error(f"❌ {label_qty(satuan_l)} harus lebih dari 0.")
-                else:
-                    info_layanan = meta_layanan[id_layanan]
-                    satuan = info_layanan["satuan"]
-                    # Kombinasi kategori + layanan yang sama digabung jumlahnya.
-                    for item in st.session_state.keranjang:
-                        if item["id_layanan"] == id_layanan:
-                            item["berat"] += float(berat)
-                            st.info(
-                                f"ℹ️ Layanan **{info_layanan['nama_layanan']}** digabung "
-                                f"menjadi {item['berat']:g} {satuan}."
-                            )
-                            break
-                    else:
-                        st.session_state.keranjang.append(
-                            {
-                                "id_layanan": id_layanan,
-                                "nama_layanan": info_layanan["nama_layanan"],
-                                "kategori": peta_kategori[id_kategori],
-                                "satuan": satuan,
-                                "tarif": info_layanan["tarif_per_kg"],
-                                "berat": float(berat),
-                            }
-                        )
-                        st.success(
-                            f"✅ **{info_layanan['nama_layanan']}** ({berat:g} {satuan}) "
-                            "ditambahkan ke keranjang."
-                        )
-                    st.rerun()
+            # -- Bagian 2: tambah cucian
+            st.markdown(
+                '<div class="section-title"><span class="bar"></span>2️⃣ Tambah Cucian ke Keranjang</div>',
+                unsafe_allow_html=True,
+            )
+            peta_kategori = {k["id_kategori"]: k["nama_kategori"] for k in kategori}
+            id_kategori = st.selectbox(
+                "Kategori Cucian *", list(peta_kategori), format_func=lambda i: peta_kategori[i]
+            )
 
-        # -- Bagian 3: keranjang
-        st.markdown(
-            '<div class="section-title"><span class="bar"></span>3️⃣ Keranjang Nota</div>',
-            unsafe_allow_html=True,
-        )
-        keranjang = st.session_state.keranjang
-
-        if not keranjang:
-            st.info("🛒 Keranjang masih kosong. Tambahkan jenis cucian terlebih dahulu.")
-        else:
-            total = sum(i["berat"] * i["tarif"] for i in keranjang)
-            total_berat = sum(i["berat"] for i in keranjang)
-
-            df = pd.DataFrame(keranjang).rename(
-                columns={
-                    "kategori": "Kategori",
-                    "nama_layanan": "Layanan",
-                    "berat": "Qty",
-                    "satuan": "Satuan",
-                    "tarif": "Harga Satuan",
+            layanan_kategori = [l for l in layanan if l["id_kategori"] == id_kategori]
+            if not layanan_kategori:
+                st.warning(f"Tidak ada layanan aktif pada kategori **{peta_kategori[id_kategori]}**.")
+            else:
+                peta_layanan = {
+                    l["id_layanan"]: f'{l["nama_layanan"]} — {rupiah(l["tarif_per_kg"])}/{l["satuan"]}'
+                    for l in layanan_kategori
                 }
-            )
-            df["Qty"] = df["Qty"].astype(float)
-            df["Harga Satuan"] = df["Harga Satuan"].apply(rupiah)
-            df["Subtotal"] = [i["berat"] * i["tarif"] for i in keranjang]
-            df["Subtotal"] = df["Subtotal"].apply(rupiah)
+                b1, b2, b3 = st.columns([3, 2, 1.6])
+                meta_layanan = {l["id_layanan"]: l for l in layanan_kategori}
+                with b1:
+                    id_layanan = st.selectbox(
+                        "Layanan *",
+                        list(peta_layanan),
+                        format_func=lambda i: peta_layanan[i],
+                        key=f"kasir_layanan_{id_kategori}",
+                    )
+                with b2:
+                    satuan_l = meta_layanan[id_layanan]["satuan"]
+                    if satuan_l == "pcs":
+                        berat = st.number_input(
+                            "Jumlah (pcs) *", min_value=0.0, step=1.0, value=1.0,
+                            format="%.0f", key=f"kasir_qty_{id_kategori}",
+                        )
+                    else:
+                        berat = st.number_input(
+                            "Berat (kg) *", min_value=0.0, step=0.5, value=1.0,
+                            format="%.1f", key=f"kasir_qty_{id_kategori}",
+                        )
+                with b3:
+                    st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
+                    tambah = st.button("➕ Tambah", type="primary", width="stretch")
 
-            st.dataframe(
-                df[["Kategori", "Layanan", "Qty", "Satuan", "Harga Satuan", "Subtotal"]],
-                hide_index=True,
-                width="stretch",
-                column_config={"Qty": st.column_config.NumberColumn(format="%.1f")},
-            )
+                if tambah:
+                    if berat <= 0:
+                        st.error(f"❌ {label_qty(satuan_l)} harus lebih dari 0.")
+                    else:
+                        info_layanan = meta_layanan[id_layanan]
+                        satuan = info_layanan["satuan"]
+                        # Kombinasi kategori + layanan yang sama digabung jumlahnya.
+                        for item in st.session_state.keranjang:
+                            if item["id_layanan"] == id_layanan:
+                                item["berat"] += float(berat)
+                                st.info(
+                                    f"ℹ️ Layanan **{info_layanan['nama_layanan']}** digabung "
+                                    f"menjadi {item['berat']:g} {satuan}."
+                                )
+                                break
+                        else:
+                            st.session_state.keranjang.append(
+                                {
+                                    "id_layanan": id_layanan,
+                                    "nama_layanan": info_layanan["nama_layanan"],
+                                    "kategori": peta_kategori[id_kategori],
+                                    "satuan": satuan,
+                                    "tarif": info_layanan["tarif_per_kg"],
+                                    "berat": float(berat),
+                                }
+                            )
+                            st.success(
+                                f"✅ **{info_layanan['nama_layanan']}** ({berat:g} {satuan}) "
+                                "ditambahkan ke keranjang."
+                            )
+                        st.rerun()
 
-            satuan_keranjang = sorted({i["satuan"] for i in keranjang})
-            s1, s2, s3 = st.columns([1, 1, 2])
-            with s1:
-                if len(satuan_keranjang) == 1:
-                    st.metric("Total Qty", f"{total_berat:g} {satuan_keranjang[0]}", border=True)
-                else:
-                    st.metric("Total Qty", f"{total_berat:g}", border=True)
-            with s2:
-                st.metric("Jumlah Item", len(keranjang), border=True)
-            with s3:
-                st.markdown(
-                    f"""
-                    <div style="background:linear-gradient(120deg,#1D4ED8,#06B6D4);
-                                border-radius:16px;padding:1.05rem 1.3rem;color:#fff;
-                                display:flex;align-items:center;justify-content:space-between">
-                      <div>
-                        <div style="font-size:.76rem;letter-spacing:.06em;text-transform:uppercase;opacity:.85">
-                          Total Tagihan</div>
-                        <div style="font-size:1.05rem;font-weight:600">Qty × tarif saat nota dibuat</div>
-                      </div>
-                      <div style="font-size:1.85rem;font-weight:800">{rupiah(total)}</div>
-                    </div>
-                    """,
-                    unsafe_allow_html=True,
+            # -- Bagian 3: keranjang
+            st.markdown(
+                '<div class="section-title"><span class="bar"></span>3️⃣ Keranjang Nota</div>',
+                unsafe_allow_html=True,
+            )
+            keranjang = st.session_state.keranjang
+
+            if not keranjang:
+                st.info("🛒 Keranjang masih kosong. Tambahkan jenis cucian terlebih dahulu.")
+            else:
+                total = sum(i["berat"] * i["tarif"] for i in keranjang)
+                total_berat = sum(i["berat"] for i in keranjang)
+
+                df = pd.DataFrame(keranjang).rename(
+                    columns={
+                        "kategori": "Kategori",
+                        "nama_layanan": "Layanan",
+                        "berat": "Qty",
+                        "satuan": "Satuan",
+                        "tarif": "Harga Satuan",
+                    }
+                )
+                df["Qty"] = df["Qty"].astype(float)
+                df["Harga Satuan"] = df["Harga Satuan"].apply(rupiah)
+                df["Subtotal"] = [i["berat"] * i["tarif"] for i in keranjang]
+                df["Subtotal"] = df["Subtotal"].apply(rupiah)
+
+                st.dataframe(
+                    df[["Kategori", "Layanan", "Qty", "Satuan", "Harga Satuan", "Subtotal"]],
+                    hide_index=True,
+                    width="stretch",
+                    column_config={"Qty": st.column_config.NumberColumn(format="%.1f")},
                 )
 
-            st.markdown("")
-            a1, a2, a3 = st.columns([1, 1, 2])
-            with a1:
-                if st.button("🗑️ Kosongkan Keranjang", width="stretch"):
-                    bersihkan_keranjang()
-                    st.rerun()
-            with a2:
-                if st.button("❌ Hapus Item Terakhir", width="stretch"):
-                    if st.session_state.keranjang:
-                        st.session_state.keranjang.pop()
-                    st.rerun()
-            with a3:
-                simpan = st.button("💾 SIMPAN NOTA", type="primary", width="stretch")
+                satuan_keranjang = sorted({i["satuan"] for i in keranjang})
+                s1, s2, s3 = st.columns([1, 1, 2])
+                with s1:
+                    if len(satuan_keranjang) == 1:
+                        st.metric("Total Qty", f"{total_berat:g} {satuan_keranjang[0]}", border=True)
+                    else:
+                        st.metric("Total Qty", f"{total_berat:g}", border=True)
+                with s2:
+                    st.metric("Jumlah Item", len(keranjang), border=True)
+                with s3:
+                    st.markdown(
+                        f"""
+                        <div style="background:linear-gradient(120deg,#1D4ED8,#06B6D4);
+                                    border-radius:16px;padding:1.05rem 1.3rem;color:#fff;
+                                    display:flex;align-items:center;justify-content:space-between">
+                          <div>
+                            <div style="font-size:.76rem;letter-spacing:.06em;text-transform:uppercase;opacity:.85">
+                              Total Tagihan</div>
+                            <div style="font-size:1.05rem;font-weight:600">Qty × tarif saat nota dibuat</div>
+                          </div>
+                          <div style="font-size:1.85rem;font-weight:800">{rupiah(total)}</div>
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
 
-            if simpan:
-                if not kode_nota.strip():
-                    st.error("❌ Kode nota wajib diisi.")
-                elif not st.session_state.keranjang:
-                    st.error("❌ Nota wajib memuat minimal satu baris cucian.")
-                else:
-                    try:
-                        id_trx = database.simpan_transaksi(
-                            kode_nota.strip().upper(),
-                            tanggal.isoformat(),
-                            id_pelanggan,
-                            user["id_user"],
-                            [
-                                {"id_layanan": i["id_layanan"], "berat": i["berat"]}
-                                for i in st.session_state.keranjang
-                            ],
-                        )
-                        audit(user, "CREATE", "TRANSAKSI",
-                              id_referensi=id_trx,
-                              detail=f"kode={kode_nota.strip().upper()}; pelanggan={peta_pelanggan[id_pelanggan]}; item={len(st.session_state.keranjang)}")
+                st.markdown("")
+                a1, a2, a3 = st.columns([1, 1, 2])
+                with a1:
+                    if st.button("🗑️ Kosongkan Keranjang", width="stretch"):
                         bersihkan_keranjang()
-                        st.session_state.nota_baru = kode_nota.strip().upper()
                         st.rerun()
-                    except sqlite3.IntegrityError as e:
-                        audit(user, "GAGAL_CREATE", "TRANSAKSI",
-                              detail=f"kode={kode_nota.strip().upper()}; alasan={pesan_database(e)}")
-                        st.error(f"❌ Gagal menyimpan nota: {pesan_database(e)}")
-                    except ValueError as e:
-                        audit(user, "GAGAL_CREATE", "TRANSAKSI",
-                              detail=f"kode={kode_nota.strip().upper()}; alasan={e}")
-                        st.error(f"❌ Gagal menyimpan nota: {e}")
+                with a2:
+                    if st.button("❌ Hapus Item Terakhir", width="stretch"):
+                        if st.session_state.keranjang:
+                            st.session_state.keranjang.pop()
+                        st.rerun()
+                with a3:
+                    simpan = st.button("💾 SIMPAN NOTA", type="primary", width="stretch")
 
-    # -- notifikasi nota tersimpan (setelah rerun)
-    nota_baru = st.session_state.pop("nota_baru", None)
-    if nota_baru:
-        st.success(f"✅ Nota **{nota_baru}** berhasil disimpan.")
-        tampilkan_nota(nota_baru)
-        st.download_button(
-            "⬇️ Unduh Nota (TXT)",
-            _nota_teks(nota_baru),
-            file_name=f"nota_{nota_baru}.txt",
-            mime="text/plain",
-        )
+                if simpan:
+                    if not kode_nota.strip():
+                        st.error("❌ Kode nota wajib diisi.")
+                    elif not st.session_state.keranjang:
+                        st.error("❌ Nota wajib memuat minimal satu baris cucian.")
+                    else:
+                        try:
+                            id_trx = database.simpan_transaksi(
+                                kode_nota.strip().upper(),
+                                tanggal.isoformat(),
+                                id_pelanggan,
+                                user["id_user"],
+                                [
+                                    {"id_layanan": i["id_layanan"], "berat": i["berat"]}
+                                    for i in st.session_state.keranjang
+                                ],
+                            )
+                            audit(user, "CREATE", "TRANSAKSI",
+                                  id_referensi=id_trx,
+                                  detail=f"kode={kode_nota.strip().upper()}; pelanggan={peta_pelanggan[id_pelanggan]}; item={len(st.session_state.keranjang)}")
+                            bersihkan_keranjang()
+                            st.session_state.nota_baru = kode_nota.strip().upper()
+                            st.rerun()
+                        except sqlite3.IntegrityError as e:
+                            audit(user, "GAGAL_CREATE", "TRANSAKSI",
+                                  detail=f"kode={kode_nota.strip().upper()}; alasan={pesan_database(e)}")
+                            st.error(f"❌ Gagal menyimpan nota: {pesan_database(e)}")
+                        except ValueError as e:
+                            audit(user, "GAGAL_CREATE", "TRANSAKSI",
+                                  detail=f"kode={kode_nota.strip().upper()}; alasan={e}")
+                            st.error(f"❌ Gagal menyimpan nota: {e}")
+
+            # -- notifikasi nota tersimpan (setelah rerun)
+            nota_baru = st.session_state.pop("nota_baru", None)
+            if nota_baru:
+                st.success(f"✅ Nota **{nota_baru}** berhasil disimpan.")
+                tampilkan_nota(nota_baru)
+                st.download_button(
+                    "⬇️ Unduh Nota (TXT)",
+                    _nota_teks(nota_baru),
+                    file_name=f"nota_{nota_baru}.txt",
+                    mime="text/plain",
+                )
 
     # ------------------------------------------------------------ riwayat
     with tab_riwayat:
-        owner = user["role"] == "owner"
-        judul = "Riwayat Semua Nota" if owner else "Riwayat Nota Saya"
+        # Manager & owner: semua nota. Kasir: hanya nota miliknya.
+        lihat_semua = peran_sekarang() in (MANAGER, OWNER)
+        judul = "Riwayat Semua Nota" if lihat_semua else "Riwayat Nota Saya"
         st.markdown(
             f'<div class="section-title"><span class="bar"></span>{judul}</div>',
             unsafe_allow_html=True,
         )
         st.caption(
-            "Owner dapat melihat dan memfilter transaksi seluruh kasir."
-            if owner
-            else "Anda hanya dapat melihat transaksi yang dibuat dengan akun ini."
+            "Hanya baca — Owner dapat menelusuri transaksi seluruh kasir tanpa mengubahnya."
+            if peran_sekarang() == OWNER
+            else (
+                "Manager dapat melihat dan memfilter transaksi seluruh kasir, serta membatalkan nota."
+                if peran_sekarang() == MANAGER
+                else "Anda hanya dapat melihat transaksi yang dibuat dengan akun ini."
+            )
         )
         c1, c2 = st.columns([3, 2])
         with c1:
@@ -1834,7 +1983,7 @@ def halaman_kasir() -> None:
                 placeholder="Kode nota, nama pelanggan, atau nama kasir",
             )
         id_pembuat = None
-        if owner:
+        if lihat_semua:
             semua_nota = database.daftar_nota()
             peta_pembuat = {
                 n["id_user"]: f'{n["nama_kasir"]} (@{n["username_kasir"]})'
@@ -1850,7 +1999,7 @@ def halaman_kasir() -> None:
 
         nota = (
             database.daftar_nota(cari, id_pembuat=id_pembuat)
-            if owner
+            if lihat_semua
             else database.daftar_nota(cari, id_user=user["id_user"])
         )
         if nota:
@@ -1877,39 +2026,39 @@ def halaman_kasir() -> None:
             )
             tampilkan_nota(pilihan)
 
-            # --- Pembatalan nota (owner atau pembuat nota) ---
-            info_pilihan = next((n for n in nota if n["kode_nota"] == pilihan), None)
-            bisa_batal = info_pilihan and (
-                user["role"] == "owner" or info_pilihan["id_user"] == user["id_user"]
-            )
-            if bisa_batal:
-                with st.expander("🚫 Batalkan nota ini"):
-                    st.warning(
-                        f"Nota **{pilihan}** akan dihapus beserta seluruh rinciannya. "
-                        "Aksi ini tercatat di jejak audit dan tidak bisa dibatalkan."
-                    )
-                    alasan = st.text_input(
-                        "Alasan pembatalan (opsional)", key=f"alasan_batal_{pilihan}"
-                    )
-                    konfirmasi = st.checkbox(
-                        "Saya yakin ingin membatalkan nota ini",
-                        key=f"yakin_batal_{pilihan}",
-                    )
-                    if st.button("🗑️ Batalkan Nota", type="primary"):
-                        if not konfirmasi:
-                            st.error("Centang kotak konfirmasi terlebih dahulu.")
-                        else:
-                            try:
-                                database.hapus_nota(pilihan)
-                                audit(user, "BATAL", "TRANSAKSI",
-                                      id_referensi=pilihan,
-                                      detail=f"pelanggan={info_pilihan['nama_pelanggan']}; alasan={alasan.strip() or '-'}")
-                                flash(f"✅ Nota **{pilihan}** berhasil dibatalkan.")
-                                st.rerun()
-                            except Exception as e:
-                                audit(user, "GAGAL_BATAL", "TRANSAKSI",
-                                      id_referensi=pilihan, detail=f"alasan={e}")
-                                st.error(f"❌ Gagal membatalkan nota: {e}")
+            # --- Pembatalan nota: kewenangan Manager saja ---
+            if boleh(peran_sekarang(), "batalkan_nota"):
+                info_pilihan = next((n for n in nota if n["kode_nota"] == pilihan), None)
+                if info_pilihan:
+                    with st.expander("🚫 Batalkan nota ini"):
+                        st.warning(
+                            f"Nota **{pilihan}** akan dihapus beserta seluruh rinciannya. "
+                            "Aksi ini tercatat di jejak audit dan tidak bisa dibatalkan."
+                        )
+                        alasan = st.text_input(
+                            "Alasan pembatalan (opsional)", key=f"alasan_batal_{pilihan}"
+                        )
+                        konfirmasi = st.checkbox(
+                            "Saya yakin ingin membatalkan nota ini",
+                            key=f"yakin_batal_{pilihan}",
+                        )
+                        if st.button("🗑️ Batalkan Nota", type="primary"):
+                            if not konfirmasi:
+                                st.error("Centang kotak konfirmasi terlebih dahulu.")
+                            else:
+                                try:
+                                    database.hapus_nota(pilihan)
+                                    audit(user, "BATAL", "TRANSAKSI",
+                                          id_referensi=pilihan,
+                                          detail=f"pelanggan={info_pilihan['nama_pelanggan']}; alasan={alasan.strip() or '-'}")
+                                    flash(f"✅ Nota **{pilihan}** berhasil dibatalkan.")
+                                    st.rerun()
+                                except Exception as e:
+                                    audit(user, "GAGAL_BATAL", "TRANSAKSI",
+                                          id_referensi=pilihan, detail=f"alasan={e}")
+                                    st.error(f"❌ Gagal membatalkan nota: {e}")
+            elif peran_sekarang() == KASIR:
+                st.caption("🔒 Pembatalan nota adalah kewenangan Manager. Hubungi Manager bila ada nota keliru.")
 
             st.download_button(
                 "⬇️ Unduh riwayat transaksi (CSV)",
@@ -1958,6 +2107,8 @@ def _nota_teks(kode_nota: str) -> str:
 # ------------------------------------------------------------------ LAPORAN
 
 def halaman_laporan() -> None:
+    if not butuh("dasbor_owner"):
+        return
     tampilkan_flash()
     st.markdown(
         """
@@ -2113,6 +2264,8 @@ def halaman_laporan() -> None:
 # --------------------------------------------------------------- JEJAK AUDIT
 
 def halaman_audit() -> None:
+    if not butuh("dasbor_owner"):
+        return
     tampilkan_flash()
     st.markdown(
         """
@@ -2194,6 +2347,294 @@ def halaman_audit() -> None:
 
 # ------------------------------------------------------------------- routing
 
+def halaman_kelola_akun() -> None:
+    """Kelola akun pengguna — kewenangan Manager saja.
+
+    Manager dapat menambah akun kasir/manager, menonaktifkan akun,
+    mengganti peran, dan mereset sandi. Akun Owner tidak dapat diubah
+    dari halaman ini agar pemilik usaha tidak bisa terkunci di luar.
+    """
+    if not butuh("kelola_akun"):
+        return
+
+    st.markdown(
+        """
+        <div class="hero">
+          <div class="hero-emoji">🔐</div>
+          <div>
+            <div class="hero-title">Kelola Akun</div>
+            <div class="hero-desc">Atur akun kasir, manager, dan owner beserta hak aksesnya.</div>
+          </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    akun = database.daftar_akun()
+    saya = (st.session_state.get("user") or {}).get("id_user")
+
+    # --- Ringkasan singkat -------------------------------------------------
+    jumlah = {peran: 0 for peran in (KASIR, MANAGER, OWNER)}
+    for a in akun:
+        jumlah[a["role"]] = jumlah.get(a["role"], 0) + 1
+    nonaktif = sum(1 for a in akun if not a["aktif"])
+
+    k1, k2, k3, k4 = st.columns(4)
+    k1.metric("Total Akun", len(akun))
+    k2.metric("Kasir", jumlah[KASIR])
+    k3.metric("Manager", jumlah[MANAGER])
+    k4.metric("Nonaktif", nonaktif)
+
+    st.markdown("")
+
+    tab_daftar, tab_tambah, tab_ubah, tab_sandi = st.tabs(
+        ["📋 Daftar Akun", "➕ Tambah Akun", "🔀 Peran & Status", "🔑 Reset Sandi"]
+    )
+
+    # --- Daftar ------------------------------------------------------------
+    with tab_daftar:
+        st.markdown("### Daftar Akun")
+        if not akun:
+            st.info("Belum ada akun terdaftar.")
+        else:
+            baris = []
+            for a in akun:
+                baris.append({
+                    "Username": a["username"],
+                    "Nama Lengkap": a["nama_lengkap"],
+                    "Peran": LABEL_PERAN.get(a["role"], a["role"]),
+                    "Status": "Aktif" if a["aktif"] else "Nonaktif",
+                    "Jumlah Nota": a["jumlah_nota"],
+                    "Terakhir Login": a["terakhir_login"] or "—",
+                })
+            st.dataframe(
+                pd.DataFrame(baris),
+                hide_index=True,
+                width="stretch",
+            )
+            st.caption(
+                "Jumlah nota dihitung dari transaksi yang dibuat akun tersebut. "
+                "Akun dinonaktifkan agar riwayat transaksinya tetap utuh."
+            )
+
+    # --- Tambah ------------------------------------------------------------
+    with tab_tambah:
+        st.markdown("### Tambah Akun Baru")
+        with st.form("form_tambah_akun", clear_on_submit=True):
+            c1, c2 = st.columns(2)
+            with c1:
+                username_baru = st.text_input(
+                    "Username", placeholder="mis. deyra",
+                    help="3–30 karakter: huruf, angka, atau garis bawah.",
+                )
+                nama_baru = st.text_input("Nama Lengkap", placeholder="mis. Deyra Taftiar M. B")
+            with c2:
+                peran_baru = st.selectbox(
+                    "Peran", [KASIR, MANAGER],
+                    format_func=lambda p: LABEL_PERAN.get(p, p),
+                    help="Akun Owner dibuat terpisah agar tidak bisa dikunci dari sini.",
+                )
+                sandi_baru = st.text_input("Sandi Awal", type="password")
+                sandi_ulang = st.text_input("Ulangi Sandi", type="password")
+            kirim = st.form_submit_button("💾 Simpan Akun", type="primary", width="stretch")
+
+        if kirim:
+            if not username_baru.strip() or not nama_baru.strip():
+                st.error("Username dan nama lengkap wajib diisi.")
+            elif len(sandi_baru) < 6:
+                st.error("Sandi minimal 6 karakter.")
+            elif sandi_baru != sandi_ulang:
+                st.error("Sandi dan ulangan sandi tidak sama.")
+            else:
+                try:
+                    id_baru = database.tambah_akun(
+                        username_baru, nama_baru, sandi_baru, peran_baru
+                    )
+                except sqlite3.IntegrityError:
+                    st.error(f"Username **{username_baru.strip().lower()}** sudah dipakai.")
+                    audit(st.session_state.get("user"), "GAGAL_CREATE", "USER",
+                          username_baru.strip().lower(), "username duplikat")
+                except ValueError as exc:
+                    st.error(str(exc))
+                else:
+                    audit(st.session_state.get("user"), "CREATE", "USER", str(id_baru),
+                          f"akun {username_baru.strip().lower()} ({peran_baru})")
+                    st.success(
+                        f"Akun **{username_baru.strip().lower()}** ({LABEL_PERAN[peran_baru]}) "
+                        "berhasil dibuat."
+                    )
+                    st.rerun()
+
+    # --- Ubah peran & status ----------------------------------------------
+    # Akun owner dikunci: manager tidak boleh menurunkan/menaikkan owner.
+    kelolaan = [a for a in akun if a["role"] != OWNER]
+
+    with tab_ubah:
+        st.markdown("### Ubah Peran & Status Akun")
+        if not kelolaan:
+            st.info("Belum ada akun kasir atau manager yang bisa diubah.")
+        else:
+            label_akun = {
+                a["id_user"]: f"{a['nama_lengkap']} ({a['username']}) — {LABEL_PERAN.get(a['role'], a['role'])}"
+                for a in kelolaan
+            }
+            id_pilih = st.selectbox(
+                "Pilih akun",
+                list(label_akun.keys()),
+                format_func=lambda i: label_akun[i],
+                key="akun_peran_pilih",
+            )
+            target = next(a for a in kelolaan if a["id_user"] == id_pilih)
+
+            c1, c2 = st.columns(2)
+            with c1:
+                peran_pilih = st.selectbox(
+                    "Peran baru", [KASIR, MANAGER],
+                    index=0 if target["role"] == KASIR else 1,
+                    format_func=lambda p: LABEL_PERAN.get(p, p),
+                    key=f"peran_{id_pilih}",
+                )
+                simpan_peran = st.button(
+                    "🔀 Simpan Peran", type="primary",
+                    width="stretch", key=f"simpan_peran_{id_pilih}",
+                )
+            with c2:
+                status_pilih = st.toggle(
+                    "Akun aktif",
+                    value=bool(target["aktif"]),
+                    key=f"aktif_{id_pilih}",
+                    help="Akun nonaktif tidak bisa login, tetapi riwayatnya tetap tersimpan.",
+                    disabled=(id_pilih == saya),
+                )
+                simpan_status = st.button(
+                    "💾 Simpan Status",
+                    width="stretch", key=f"simpan_status_{id_pilih}",
+                    disabled=(id_pilih == saya),
+                )
+
+            if simpan_peran:
+                if peran_pilih == target["role"]:
+                    st.info("Peran tidak berubah.")
+                elif id_pilih == saya:
+                    st.warning("Anda tidak dapat mengubah peran akun Anda sendiri.")
+                else:
+                    database.ubah_role_akun(id_pilih, peran_pilih)
+                    audit(st.session_state.get("user"), "UPDATE", "USER", str(id_pilih),
+                          f"peran {target['username']}: {target['role']} -> {peran_pilih}")
+                    st.success(
+                        f"Peran **{target['username']}** kini **{LABEL_PERAN[peran_pilih]}**."
+                    )
+                    st.rerun()
+
+            if simpan_status:
+                database.set_aktif_akun(id_pilih, bool(status_pilih))
+                audit(st.session_state.get("user"), "UPDATE", "USER", str(id_pilih),
+                      f"status {target['username']}: {'aktif' if status_pilih else 'nonaktif'}")
+                st.success(
+                    f"Akun **{target['username']}** "
+                    f"{'diaktifkan' if status_pilih else 'dinonaktifkan'}."
+                )
+                st.rerun()
+
+            st.caption(
+                "🔒 Akun Owner tidak ditampilkan di sini — hanya pemilik usaha yang "
+                "dapat mengubahnya, sehingga Manager tidak bisa mengunci Owner di luar sistem."
+            )
+
+    # --- Reset sandi -------------------------------------------------------
+    with tab_sandi:
+        st.markdown("### Reset Sandi Akun")
+        st.caption("Gunakan bila pengguna lupa sandi. Sandi lama tidak perlu diketahui.")
+        if not kelolaan:
+            st.info("Belum ada akun yang bisa direset.")
+            return
+
+        label_sandi = {
+            a["id_user"]: f"{a['nama_lengkap']} ({a['username']})"
+            for a in kelolaan
+        }
+        with st.form("form_reset_sandi", clear_on_submit=True):
+            id_reset = st.selectbox(
+                "Pilih akun",
+                list(label_sandi.keys()),
+                format_func=lambda i: label_sandi[i],
+            )
+            c1, c2 = st.columns(2)
+            with c1:
+                sandi_reset = st.text_input("Sandi Baru", type="password")
+            with c2:
+                sandi_reset_ulang = st.text_input("Ulangi Sandi Baru", type="password")
+            kirim_reset = st.form_submit_button(
+                "🔑 Reset Sandi", type="primary", width="stretch"
+            )
+
+        if kirim_reset:
+            if len(sandi_reset) < 6:
+                st.error("Sandi minimal 6 karakter.")
+            elif sandi_reset != sandi_reset_ulang:
+                st.error("Sandi dan ulangan sandi tidak sama.")
+            else:
+                database.reset_password(id_reset, sandi_reset)
+                nama_reset = label_sandi[id_reset]
+                audit(st.session_state.get("user"), "UPDATE", "USER", str(id_reset),
+                      f"reset sandi {nama_reset}")
+                st.success(f"Sandi **{nama_reset}** berhasil direset.")
+
+
+def halaman_panduan_akses() -> None:
+    """Menampilkan matriks izin yang sama dengan materi multi-role."""
+    st.markdown(
+        """
+        <div class="hero">
+          <div class="hero-emoji">📘</div>
+          <div>
+            <div class="hero-title">Panduan Akses</div>
+            <div class="hero-desc">Matriks izin tiga peran pada Ultra Laundry.</div>
+          </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    baris = []
+    for tindakan, kasir, manager, owner in MATRIKS_IZIN:
+        baris.append({
+            "Tindakan": tindakan,
+            "Kasir": "Boleh" if kasir else "Tidak",
+            "Manager": "Boleh" if manager else "Tidak",
+            "Owner": "Boleh" if owner else "Tidak",
+        })
+    st.dataframe(pd.DataFrame(baris), hide_index=True, width="stretch")
+    st.caption(
+        "Owner **tidak mewarisi** izin Manager: aksesnya baca-saja untuk data bisnis, "
+        "tetapi penuh pada dasbor, laporan, dan jejak audit."
+    )
+
+    st.markdown("")
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        with st.container(border=True):
+            st.markdown("**🧑‍💼 Kasir**")
+            st.markdown(
+                "Mencatat nota, melihat riwayat transaksi, dan menambah pelanggan. "
+                "Tidak dapat mengubah harga maupun membatalkan nota."
+            )
+    with c2:
+        with st.container(border=True):
+            st.markdown("**🗂️ Manager**")
+            st.markdown(
+                "Semua izin kasir ditambah mengubah kategori/layanan/harga, "
+                "membatalkan nota, dan mengelola akun kasir."
+            )
+    with c3:
+        with st.container(border=True):
+            st.markdown("**👑 Owner**")
+            st.markdown(
+                "Baca-saja: membuka beranda, laporan, dan jejak audit untuk "
+                "mengambil keputusan. Tidak mencatat atau mengubah data bisnis."
+            )
+
+
 def main() -> None:
     database.inisialisasi()
     if "user" not in st.session_state:
@@ -2206,15 +2647,20 @@ def main() -> None:
         halaman_pelanggan()
     elif menu.startswith("🛒"):
         halaman_kasir()
-    elif user["role"] == "owner" and menu.startswith("🏠"):
+    elif menu.startswith("🏠") and butuh("dasbor_owner"):
         halaman_beranda()
-    elif user["role"] == "owner" and menu.startswith("📊"):
+    elif menu.startswith("📊") and butuh("dasbor_owner"):
         halaman_laporan()
-    elif user["role"] == "owner" and menu.startswith("🧺"):
+    elif menu.startswith("🧺") and butuh("kelola_barang"):
         halaman_kategori_layanan()
-    elif user["role"] == "owner" and menu.startswith("🔒"):
+    elif menu.startswith("🔐") and butuh("kelola_akun"):
+        halaman_kelola_akun()
+    elif menu.startswith("🔒") and butuh("dasbor_owner"):
         halaman_audit()
+    elif menu.startswith("📘"):
+        halaman_panduan_akses()
     else:
+        # Jaring pengaman: peran apa pun selalu punya menu yang sah.
         halaman_kasir()
 
 
