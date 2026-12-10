@@ -65,8 +65,6 @@ def main() -> None:
             aktif        INTEGER NOT NULL DEFAULT 1
         )"""
     )
-    # peta: (id_kategori, id_layanan_lama) -> id_layanan_baru
-    peta_layanan = {}
     # layanan generis lama -> id kategori representative
     generik = {r["id_layanan"]: r for r in conn.execute("SELECT * FROM layanan")}
     # tentukan kategori default per layanan lama lewat pemakaian di detail

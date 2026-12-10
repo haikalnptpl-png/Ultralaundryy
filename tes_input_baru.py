@@ -216,7 +216,7 @@ def main() -> None:
     print()
     print("=" * 62)
     if cek.gagal == 0:
-        print(f"  ✅ SEMUA TES LULUS — user bisa mengisi data baru sendiri")
+        print("  ✅ SEMUA TES LULUS — user bisa mengisi data baru sendiri")
     else:
         print(f"  ❌ {cek.gagal} TES GAGAL")
     print("=" * 62)
