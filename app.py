@@ -420,6 +420,38 @@ html, body, [class*="css"] { font-family: 'Plus Jakarta Sans', 'Segoe UI', sans-
 }
 .sb-user-nama { font-weight: 700; font-size: .9rem; color: #fff; line-height: 1.2; }
 .sb-user-user { font-size: .74rem; color: #93C5FD; }
+
+/* ---------- Tabel hak akses (Panduan Akses) ---------- */
+.akses-wrap {
+    background: #FFFFFF;
+    border: 1px solid var(--ul-line);
+    border-radius: 18px;
+    box-shadow: 0 10px 30px rgba(15,23,42,.07);
+    overflow: hidden;
+    margin-bottom: 1rem;
+}
+.akses-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.akses-table thead th {
+    background: linear-gradient(135deg, #1D4ED8 0%, #2563EB 55%, #06B6D4 100%);
+    color: #fff; font-weight: 700; text-align: center;
+    padding: .82rem .9rem; letter-spacing: .02em; white-space: nowrap;
+}
+.akses-table thead th:first-child { text-align: left; }
+.akses-table tbody td { padding: .6rem .9rem; border-top: 1px solid var(--ul-line); }
+.akses-table tbody tr:nth-child(even) { background: #F8FAFC; }
+.akses-table tbody tr:hover { background: #EFF6FF; }
+.akses-table td.tindakan { color: var(--ul-ink); font-weight: 600; }
+.akses-table td.pusat { text-align: center; white-space: nowrap; }
+.akses-pill {
+    display: inline-block; min-width: 60px; padding: .18rem .55rem;
+    border-radius: 999px; font-size: .76rem; font-weight: 700; text-align: center;
+}
+.akses-boleh { background: #DCFCE7; color: #15803D; }
+.akses-tidak { background: #FEE2E2; color: #B91C1C; }
+@media (max-width: 640px) {
+    .akses-wrap { overflow-x: auto; }
+    .akses-table { min-width: 520px; }
+}
 </style>
 """
 
@@ -476,18 +508,19 @@ IZIN: dict[str, set[str]] = {
 
 LABEL_PERAN = {KASIR: "Kasir", MANAGER: "Manager", OWNER: "Owner"}
 
-# Ringkasan matriks izin (urutan kolom: Kasir, Manager, Owner).
+# Ringkasan matriks izin — urutan kolom mengikuti tabel pada materi:
+# Owner | Manager | Kasir.
 MATRIKS_IZIN = [
     ("Menetapkan akun saat setup awal", False, True, False),
-    ("Melihat Beranda (ringkasan bisnis)", False, False, True),
-    ("Melihat Laporan", False, False, True),
-    ("Mengunduh Laporan", False, False, True),
-    ("Melihat Jejak Audit (log aktivitas)", False, False, True),
+    ("Melihat Beranda (ringkasan bisnis)", True, False, False),
+    ("Melihat Laporan", True, False, False),
+    ("Mengunduh Laporan", True, False, False),
+    ("Melihat Jejak Audit (log aktivitas)", True, False, False),
     ("Mengelola Data Pelanggan", False, True, False),
     ("Mengelola Kategori & Layanan", False, True, False),
-    ("Mengakses Dasbor Kasir", True, False, False),
-    ("Melakukan transaksi laundry (input pesanan & pembayaran)", True, False, False),
-    ("Mencetak / mengunduh nota transaksi", True, False, False),
+    ("Mengakses Dasbor Kasir", False, False, True),
+    ("Melakukan transaksi laundry (input pesanan & pembayaran)", False, False, True),
+    ("Mencetak / mengunduh nota transaksi", False, False, True),
     ("Mengganti kata sandi sendiri", True, True, True),
     ("Login dan keluar dari akun", True, True, True),
 ]
@@ -2630,22 +2663,50 @@ def halaman_panduan_akses() -> None:
           <div class="hero-emoji">📘</div>
           <div>
             <div class="hero-title">Panduan Akses</div>
-            <div class="hero-desc">Matriks izin tiga peran pada Ultra Laundry.</div>
+            <div class="hero-desc">Tabel hak akses pengguna Ultra Laundry untuk tiga peran.</div>
           </div>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
-    baris = []
-    for tindakan, kasir, manager, owner in MATRIKS_IZIN:
-        baris.append({
-            "Tindakan": tindakan,
-            "Kasir": "Boleh" if kasir else "Tidak",
-            "Manager": "Boleh" if manager else "Tidak",
-            "Owner": "Boleh" if owner else "Tidak",
-        })
-    st.dataframe(pd.DataFrame(baris), hide_index=True, width="stretch")
+    baris_html = []
+    for tindakan, owner, manager, kasir in MATRIKS_IZIN:
+        sel = "".join(
+            '<td class="pusat"><span class="akses-pill {kelas}">{teks}</span></td>'.format(
+                kelas="akses-boleh" if nilai else "akses-tidak",
+                teks="Boleh" if nilai else "Tidak",
+            )
+            for nilai in (owner, manager, kasir)
+        )
+        baris_html.append(
+            f'<tr><td class="tindakan">{escape(tindakan)}</td>{sel}</tr>'
+        )
+
+    st.markdown(
+        '<div class="section-title"><span class="bar"></span>Tabel Hak Akses Pengguna</div>',
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        f"""
+        <div class="akses-wrap">
+          <table class="akses-table">
+            <thead>
+              <tr>
+                <th>Tindakan</th>
+                <th>Owner</th>
+                <th>Manager</th>
+                <th>Kasir</th>
+              </tr>
+            </thead>
+            <tbody>
+              {''.join(baris_html)}
+            </tbody>
+          </table>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
     st.caption(
         "Tiga peran memiliki tugas yang terpisah (separation of duties): tidak ada peran "
         "yang mewarisi izin peran lain. Owner membaca laporan, Manager mengelola data & akun, "
@@ -2656,11 +2717,10 @@ def halaman_panduan_akses() -> None:
     c1, c2, c3 = st.columns(3)
     with c1:
         with st.container(border=True):
-            st.markdown("**🧑‍💼 Kasir**")
+            st.markdown("**👑 Owner**")
             st.markdown(
-                "Mengakses dasbor kasir: mencatat transaksi, mencetak/mengunduh nota, "
-                "melihat riwayat nota sendiri, dan mendaftarkan pelanggan baru saat nota "
-                "pertama. Tidak dapat membuka laporan, master data, atau akun."
+                "Baca-saja: membuka beranda, laporan (termasuk unduh), dan jejak audit "
+                "untuk mengambil keputusan. Tidak mencatat transaksi atau mengubah data bisnis."
             )
     with c2:
         with st.container(border=True):
@@ -2672,10 +2732,11 @@ def halaman_panduan_akses() -> None:
             )
     with c3:
         with st.container(border=True):
-            st.markdown("**👑 Owner**")
+            st.markdown("**🧑‍💼 Kasir**")
             st.markdown(
-                "Baca-saja: membuka beranda, laporan (termasuk unduh), dan jejak audit "
-                "untuk mengambil keputusan. Tidak mencatat transaksi atau mengubah data bisnis."
+                "Mengakses dasbor kasir: mencatat transaksi, mencetak/mengunduh nota, "
+                "melihat riwayat nota sendiri, dan mendaftarkan pelanggan baru saat nota "
+                "pertama. Tidak dapat membuka laporan, master data, atau akun."
             )
 
 

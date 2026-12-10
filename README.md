@@ -55,31 +55,31 @@ Data disimpan otomatis di file **`laundry.db`** (SQLite) di folder yang sama.
 
 ## 🛡️ Matriks Izin Tindakan (3 Peran)
 
-| Tindakan | Kasir | Manager | Owner |
+| Tindakan | Owner | Manager | Kasir |
 |---|:---:|:---:|:---:|
 | Menetapkan akun saat setup awal | ❌ | ✅ | ❌ |
-| Melihat Beranda (ringkasan bisnis) | ❌ | ❌ | ✅ |
-| Melihat Laporan | ❌ | ❌ | ✅ |
-| Mengunduh Laporan | ❌ | ❌ | ✅ |
-| Melihat Jejak Audit (log aktivitas) | ❌ | ❌ | ✅ |
+| Melihat Beranda (ringkasan bisnis) | ✅ | ❌ | ❌ |
+| Melihat Laporan | ✅ | ❌ | ❌ |
+| Mengunduh Laporan | ✅ | ❌ | ❌ |
+| Melihat Jejak Audit (log aktivitas) | ✅ | ❌ | ❌ |
 | Mengelola Data Pelanggan | ❌ | ✅ | ❌ |
 | Mengelola Kategori & Layanan | ❌ | ✅ | ❌ |
-| Mengakses Dasbor Kasir | ✅ | ❌ | ❌ |
-| Melakukan transaksi laundry (input pesanan & pembayaran) | ✅ | ❌ | ❌ |
-| Mencetak / mengunduh nota transaksi | ✅ | ❌ | ❌ |
+| Mengakses Dasbor Kasir | ❌ | ❌ | ✅ |
+| Melakukan transaksi laundry (input pesanan & pembayaran) | ❌ | ❌ | ✅ |
+| Mencetak / mengunduh nota transaksi | ❌ | ❌ | ✅ |
 | Mengganti kata sandi sendiri | ✅ | ✅ | ✅ |
 | Login dan keluar dari akun | ✅ | ✅ | ✅ |
 
 **Tiga peran dengan pemisahan tugas tegas (tidak saling mewarisi):**
 
-- **Kasir** — menjalankan dasbor kasir: mencatat transaksi, mencetak/mengunduh nota,
-  melihat riwayat nota sendiri, dan mendaftarkan pelanggan baru langsung dari halaman
-  Kasir saat nota pertama. Kasir tidak membuka laporan, master data, atau kelola akun.
+- **Owner** — baca-saja: membuka Beranda, Laporan (termasuk unduh), dan Jejak Audit.
+  Owner tidak mencatat transaksi atau mengubah data bisnis.
 - **Manager** — menetapkan akun saat setup awal, mengelola data pelanggan, kategori &
   layanan/harga, serta mengoreksi (membatalkan) nota lewat tab **Riwayat Transaksi**
   di Data Pelanggan. Manager tidak menjalankan transaksi kasir.
-- **Owner** — baca-saja: membuka Beranda, Laporan (termasuk unduh), dan Jejak Audit.
-  Owner tidak mencatat transaksi atau mengubah data bisnis.
+- **Kasir** — menjalankan dasbor kasir: mencatat transaksi, mencetak/mengunduh nota,
+  melihat riwayat nota sendiri, dan mendaftarkan pelanggan baru langsung dari halaman
+  Kasir saat nota pertama. Kasir tidak membuka laporan, master data, atau kelola akun.
 
 > Izin didefinisikan satu kali di `IZIN` (dict tindakan → peran) pada `app.py`, lalu
 > dipakai untuk menyusun menu **dan** dijaga ulang lewat `butuh()` di setiap aksi —
