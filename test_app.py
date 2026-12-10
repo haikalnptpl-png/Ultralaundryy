@@ -316,3 +316,98 @@ def test_pelanggan_punya_nota_tidak_bisa_dihapus():
     )
     with pytest.raises(sqlite3.IntegrityError):
         database.hapus_pelanggan(pel)
+
+
+# ------------------------------------------------------------------ migrasi
+
+def test_fk_user_lama_diperbaiki():
+    """DB yang sempat setengah migrasi (FK menunjuk ``user_lama``) dipulihkan.
+
+    Ini mereproduksi database bawaan repo yang membuat Streamlit gagal dengan
+    ``no such table: main.user_lama`` saat menyimpan nota.
+    """
+    conn = sqlite3.connect(database.PATH_DB)
+    conn.execute("PRAGMA foreign_keys = OFF")
+    conn.execute("ALTER TABLE user RENAME TO user_lama")
+    conn.executescript(
+        """
+        CREATE TABLE user (
+            id_user        INTEGER PRIMARY KEY AUTOINCREMENT,
+            username       TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            nama_lengkap   TEXT NOT NULL,
+            password_hash  TEXT NOT NULL,
+            role           TEXT NOT NULL DEFAULT 'kasir',
+            aktif          INTEGER NOT NULL DEFAULT 1,
+            dibuat_pada    TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+            terakhir_login TEXT
+        );
+        INSERT INTO user (id_user, username, nama_lengkap, password_hash, role, aktif)
+            SELECT id_user, username, nama_lengkap, password_hash, role, aktif
+              FROM user_lama;
+        DROP TABLE user_lama;
+        """
+    )
+    conn.commit()
+    # Pastikan kondisi rusak benar-benar terjadi.
+    assert "user_lama" in str(conn.execute("PRAGMA foreign_key_list(transaksi)").fetchall())
+    conn.close()
+
+    database.inisialisasi()
+
+    conn = sqlite3.connect(database.PATH_DB)
+    tabel_fk = {r[2] for r in conn.execute("PRAGMA foreign_key_list(transaksi)")}
+    assert "user_lama" not in tabel_fk
+    assert "user" in tabel_fk
+    assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+    conn.close()
+
+    # Operasi yang tadinya gagal kini berhasil.
+    owner = database.cek_login("admin", "admin123")
+    pel = database.tambah_pelanggan("Pulih", "087777000111", "Jl. Pulih")
+    lay = database.daftar_layanan_aktif()[0]
+    assert database.simpan_transaksi(
+        "NOTA-PULIH-001", "2026-12-10", pel, owner["id_user"],
+        [{"id_layanan": lay["id_layanan"], "berat": 1.0}],
+    ) > 0
+
+
+def test_bangun_ulang_user_tidak_merusak_fk():
+    """Membangun ulang tabel user untuk peran ``manager`` tidak membuat FK yatim."""
+    conn = sqlite3.connect(database.PATH_DB)
+    conn.execute("PRAGMA foreign_keys = OFF")
+    conn.executescript(
+        """
+        DROP TABLE user;
+        CREATE TABLE user (
+            id_user        INTEGER PRIMARY KEY AUTOINCREMENT,
+            username       TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            nama_lengkap   TEXT NOT NULL,
+            password_hash  TEXT NOT NULL,
+            role           TEXT NOT NULL DEFAULT 'kasir'
+                           CHECK (role IN ('owner', 'kasir')),
+            aktif          INTEGER NOT NULL DEFAULT 1
+                           CHECK (aktif IN (0, 1)),
+            dibuat_pada    TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+            terakhir_login TEXT
+        );
+        """
+    )
+    conn.commit()
+    conn.close()
+
+    database.inisialisasi()
+
+    conn = sqlite3.connect(database.PATH_DB)
+    assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+    assert all(
+        r[2] == "user"
+        for r in conn.execute("PRAGMA foreign_key_list(transaksi)")
+        if r[3] == "id_user"
+    )
+    assert "manager" in (
+        conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='user'"
+        ).fetchone()[0]
+    )
+    conn.close()
+    assert database.cek_login("manager", "Manajerksr0") is not None

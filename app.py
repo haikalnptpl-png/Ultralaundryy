@@ -430,13 +430,16 @@ st.markdown(CSS, unsafe_allow_html=True)
 
 # --------------------------------------------------------- matriks izin (RBAC)
 #
-# Model tiga peran sesuai materi "Mengapa Aplikasi Perlu Banyak Peran?":
+# Model tiga peran dengan pemisahan tugas (separation of duties):
 #
-#   KASIR    — mencatat transaksi dan melihat riwayat.
-#   MANAGER  — semua yang kasir boleh, ditambah mengubah master data
-#              (kategori, layanan/harga) dan mengelola akun kasir.
-#   OWNER    — baca-saja. Hanya membuka dasbor/laporan; tidak mencatat,
-#              tidak mengubah data bisnis, tidak mengelola akun.
+#   KASIR    — menjalankan dasbor kasir: mencatat transaksi, mencetak nota,
+#              melihat riwayat nota sendiri, dan mendaftarkan pelanggan baru.
+#   MANAGER  — menetapkan akun saat setup awal, mengelola master data
+#              (pelanggan, kategori, layanan/harga), dan mengoreksi nota.
+#   OWNER    — baca-saja. Hanya membuka beranda, laporan, dan jejak audit;
+#              tidak mencatat transaksi atau mengubah data bisnis.
+#
+# Tidak ada peran yang mewarisi izin peran lain.
 #
 # Izin didefinisikan sekali di sini lalu dipakai untuk menyusun menu dan
 # menjaga setiap aksi agar tidak bisa dijalankan peran yang tidak berhak.
@@ -444,20 +447,26 @@ st.markdown(CSS, unsafe_allow_html=True)
 KASIR, MANAGER, OWNER = "kasir", "manager", "owner"
 
 # Tindakan -> peran yang boleh melakukannya.
+#
+# Matriks ini mengikuti tabel hak akses 3 peran: pemisahan tugas yang tegas
+# (separation of duties). Owner hanya membaca laporan, Manager hanya mengelola
+# master data & akun, Kasir hanya menjalankan transaksi. Tidak ada peran yang
+# mewarisi izin peran lain.
 IZIN: dict[str, set[str]] = {
-    # Membaca operasional harian
-    "lihat_operasional": {KASIR, MANAGER},
+    # Dasbor operasional kasir (input pesanan & pembayaran)
+    "lihat_operasional": {KASIR},
     # Mencatat nota masuk/keluar
-    "catat_nota": {KASIR, MANAGER},
-    "lihat_riwayat": {KASIR, MANAGER},
-    # Data pelanggan: dibaca untuk keperluan nota, diubah hanya manager
-    "lihat_pelanggan": {KASIR, MANAGER, OWNER},
+    "catat_nota": {KASIR},
+    "lihat_riwayat": {KASIR},
+    # Data pelanggan: dikelola Manager (Kasir mendaftarkan pelanggan baru
+    # langsung dari halaman Kasir saat nota pertama).
+    "lihat_pelanggan": {MANAGER},
     "kelola_pelanggan": {MANAGER},
     # Master data barang/layanan (harga, kategori)
     "kelola_barang": {MANAGER},
-    # Koreksi transaksi
+    # Koreksi transaksi (koreksi data, bukan menjalankan transaksi)
     "batalkan_nota": {MANAGER},
-    # Kelola akun orang lain
+    # Kelola akun orang lain (ditetapkan saat setup awal)
     "kelola_akun": {MANAGER},
     # Dasbor & laporan pemilik usaha
     "dasbor_owner": {OWNER},
@@ -467,15 +476,20 @@ IZIN: dict[str, set[str]] = {
 
 LABEL_PERAN = {KASIR: "Kasir", MANAGER: "Manager", OWNER: "Owner"}
 
-# Ringkasan matriks izin untuk ditampilkan di halaman Bantuan.
+# Ringkasan matriks izin (urutan kolom: Kasir, Manager, Owner).
 MATRIKS_IZIN = [
-    ("Lihat barang, riwayat, dan dasbor operasional", True, True, False),
-    ("Catat nota masuk / keluar", True, True, False),
-    ("Ubah data barang (harga, kategori, layanan)", False, True, False),
-    ("Batalkan / koreksi nota", False, True, False),
-    ("Kelola akun kasir", False, True, False),
-    ("Buka dasbor owner (beranda, grafik, laporan)", False, False, True),
-    ("Ganti sandi sendiri", True, True, True),
+    ("Menetapkan akun saat setup awal", False, True, False),
+    ("Melihat Beranda (ringkasan bisnis)", False, False, True),
+    ("Melihat Laporan", False, False, True),
+    ("Mengunduh Laporan", False, False, True),
+    ("Melihat Jejak Audit (log aktivitas)", False, False, True),
+    ("Mengelola Data Pelanggan", False, True, False),
+    ("Mengelola Kategori & Layanan", False, True, False),
+    ("Mengakses Dasbor Kasir", True, False, False),
+    ("Melakukan transaksi laundry (input pesanan & pembayaran)", True, False, False),
+    ("Mencetak / mengunduh nota transaksi", True, False, False),
+    ("Mengganti kata sandi sendiri", True, True, True),
+    ("Login dan keluar dari akun", True, True, True),
 ]
 
 
@@ -681,61 +695,17 @@ def halaman_login() -> None:
                     st.rerun()
 
         with tab_daftar:
-            with st.form("form_register", border=True):
-                st.markdown("#### Daftar akun kasir baru")
-                st.caption("Akun yang didaftarkan otomatis memiliki akses **Data Pelanggan** dan **Kasir**.")
-                nama = st.text_input("Nama lengkap *", placeholder="Nama karyawan", key="reg_nama")
-                username_baru = st.text_input(
-                    "Username *", placeholder="Huruf, angka, atau garis bawah",
-                    key="reg_username",
-                )
-                password_baru = st.text_input(
-                    "Password *", type="password", placeholder="Minimal 6 karakter",
-                    key="reg_password",
-                )
-                konfirmasi = st.text_input(
-                    "Ulangi password *", type="password", key="reg_konfirmasi"
-                )
-                daftar = st.form_submit_button("Buat Akun Kasir", type="primary", width="stretch")
-            if daftar:
-                bersih_username = username_baru.strip()
-                if not nama.strip() or not bersih_username:
-                    st.error("❌ Nama lengkap dan username wajib diisi.")
-                elif not (3 <= len(bersih_username) <= 30) or not bersih_username.isascii() or not all(
-                    c.isalnum() or c == "_" for c in bersih_username
-                ):
-                    st.error("❌ Username 3–30 karakter, hanya huruf, angka, atau garis bawah.")
-                elif len(password_baru) < 6:
-                    st.error("❌ Password minimal 6 karakter.")
-                elif password_baru != konfirmasi:
-                    st.error("❌ Konfirmasi password tidak sama.")
-                else:
-                    try:
-                        database.tambah_akun(
-                            bersih_username, nama, password_baru, role="kasir"
-                        )
-                        user = database.cek_login(bersih_username, password_baru)
-                        st.session_state.user = user
-                        st.session_state.keranjang = []
-                        st.session_state.pop("menu_utama", None)
-                        audit(user, "REGISTER", "USER",
-                              id_referensi=user["id_user"],
-                              detail=f"nama={nama.strip()}; role=kasir")
-                        flash(f"✅ Akun **{bersih_username}** berhasil dibuat. Selamat datang!")
-                        st.rerun()
-                    except sqlite3.IntegrityError:
-                        audit(None, "GAGAL_REGISTER", "USER",
-                              detail=f"username={bersih_username}; alasan=username_sudah_ada")
-                        st.error("❌ Username sudah dipakai. Pilih username lain.")
-                    except ValueError as e:
-                        audit(None, "GAGAL_REGISTER", "USER",
-                              detail=f"username={bersih_username}; alasan={e}")
-                        st.error(f"❌ Gagal mendaftar: {e}")
+            st.info(
+                "🔐 **Pembuatan akun hanya oleh Manager.** Sesuai pemisahan tugas, "
+                "penetapan akun dilakukan Manager melalui menu **🔐 Kelola Akun** "
+                "setelah login. Tidak ada pendaftaran akun publik."
+            )
 
         st.markdown("### 🧪 Akun Demo")
         demo = pd.DataFrame(
             [
                 ("Owner", "admin", "admin123"),
+                ("Manager", "manager", "Manajerksr0"),
                 ("Kasir", "deyra", "Deyraksr1"),
                 ("Kasir", "haikal", "Haikalksr2"),
                 ("Kasir", "latifa", "Latifaksr3"),
@@ -761,7 +731,7 @@ def menu_untuk(peran: str) -> list[str]:
         daftar.append("🏠  Beranda")
         daftar.append("📊  Laporan")
 
-    if boleh(peran, "lihat_operasional") or boleh(peran, "dasbor_owner"):
+    if boleh(peran, "catat_nota"):
         daftar.append("🛒  Kasir")
 
     if boleh(peran, "lihat_pelanggan"):
@@ -807,7 +777,11 @@ def bangun_sidebar() -> str:
         st.markdown("---")
         label_peran = LABEL_PERAN.get(peran, "Tamu")
         ikon_peran = {"owner": "👑", "manager": "🗂️", "kasir": "🧑‍💼"}.get(peran, "👤")
-        badge = "baca-saja" if peran == OWNER else "akses operasional"
+        badge = {
+            OWNER: "baca-saja laporan",
+            MANAGER: "kelola data & akun",
+            KASIR: "akses kasir",
+        }.get(peran, "tamu")
         st.markdown(
             f"""
             <div class="sb-user">
@@ -1337,6 +1311,48 @@ def halaman_pelanggan() -> None:
                     hide_index=True,
                     width="stretch",
                 )
+
+                # Koreksi nota adalah kewenangan Manager (bukan transaksi baru).
+                if boleh(peran_sekarang(), "batalkan_nota"):
+                    st.markdown("")
+                    with st.expander("🚫 Batalkan / koreksi nota"):
+                        kode_batal = st.selectbox(
+                            "Pilih nota yang akan dibatalkan",
+                            [r["kode_nota"] for r in riwayat],
+                            key=f"batal_riwayat_{idx}",
+                        )
+                        st.warning(
+                            f"Nota **{kode_batal}** akan dihapus beserta seluruh rinciannya. "
+                            "Aksi ini tercatat di jejak audit dan tidak bisa dibatalkan."
+                        )
+                        alasan = st.text_input(
+                            "Alasan pembatalan (opsional)", key=f"alasan_riwayat_{idx}"
+                        )
+                        konfirmasi = st.checkbox(
+                            "Saya yakin ingin membatalkan nota ini",
+                            key=f"yakin_riwayat_{idx}",
+                        )
+                        if st.button("🗑️ Batalkan Nota", type="primary", key=f"btn_batal_{idx}"):
+                            if not konfirmasi:
+                                st.error("Centang kotak konfirmasi terlebih dahulu.")
+                            else:
+                                try:
+                                    database.hapus_nota(kode_batal)
+                                    audit(
+                                        st.session_state.get("user"), "BATAL", "TRANSAKSI",
+                                        id_referensi=kode_batal,
+                                        detail=f"pelanggan={peta_pel_riwayat[idx]}; "
+                                               f"alasan={alasan.strip() or '-'}",
+                                    )
+                                    flash(f"✅ Nota **{kode_batal}** berhasil dibatalkan.")
+                                    st.rerun()
+                                except Exception as e:
+                                    audit(
+                                        st.session_state.get("user"), "GAGAL_BATAL",
+                                        "TRANSAKSI", id_referensi=kode_batal,
+                                        detail=f"alasan={e}",
+                                    )
+                                    st.error(f"❌ Gagal membatalkan nota: {e}")
             else:
                 st.info("Pelanggan ini belum memiliki transaksi.")
 
@@ -1691,13 +1707,11 @@ def tampilkan_nota(kode_nota: str) -> None:
 
 
 def halaman_kasir() -> None:
-    # Kasir & manager boleh mencatat; owner hanya membaca riwayat.
-    if not (boleh(peran_sekarang(), "catat_nota") or boleh(peran_sekarang(), "dasbor_owner")):
-        butuh("catat_nota")
+    # Dasbor kasir hanya untuk peran Kasir (transaksi + nota).
+    if not butuh("catat_nota"):
         return
     tampilkan_flash()
     user = st.session_state["user"]
-    boleh_catat = boleh(peran_sekarang(), "catat_nota")
     st.markdown(
         """
         <div class="hero">
@@ -1711,24 +1725,59 @@ def halaman_kasir() -> None:
         unsafe_allow_html=True,
     )
 
-    if not boleh_catat:
-        st.info(
-            "👑 **Mode baca-saja.** Peran Owner dapat menelusuri seluruh riwayat nota "
-            "dan membuka rinciannya, tetapi tidak dapat mencatat atau membatalkan nota."
-        )
-
     if "keranjang" not in st.session_state:
         bersihkan_keranjang()
 
-    if boleh_catat:
-        tab_kasir, tab_riwayat = st.tabs(["🛒 Nota Baru", "🧾 Riwayat Transaksi"])
-    else:
-        tab_riwayat, = st.tabs(["🧾 Riwayat Transaksi"])
-        tab_kasir = None
+    tab_kasir, tab_riwayat = st.tabs(["🛒 Nota Baru", "🧾 Riwayat Transaksi"])
 
     # -------------------------------------------------------------- kasir
     if tab_kasir is not None:
         with tab_kasir:
+            # Kasir boleh mendaftarkan pelanggan baru langsung dari sini agar
+            # nota pertama seorang pelanggan tetap bisa diproses.
+            with st.expander("➕ Pelanggan baru belum terdaftar? Tambahkan di sini"):
+                with st.form("form_pelanggan_kasir", clear_on_submit=True, border=False):
+                    k1, k2 = st.columns(2)
+                    nama_baru = k1.text_input(
+                        "Nama Pelanggan *", placeholder="Contoh: Nadine Azzahra",
+                        key="kasir_pel_nama",
+                    )
+                    hp_baru = k2.text_input(
+                        "Nomor HP * (angka saja)", placeholder="Contoh: 081234567891",
+                        key="kasir_pel_hp",
+                    )
+                    alamat_baru = st.text_input(
+                        "Alamat *", placeholder="Contoh: Jl. Banjarsari Selatan No. 12",
+                        key="kasir_pel_alamat",
+                    )
+                    simpan_pelanggan = st.form_submit_button(
+                        "💾 Simpan Pelanggan", type="primary"
+                    )
+                if simpan_pelanggan:
+                    hp_bersih = hp_baru.strip()
+                    if not nama_baru.strip() or not hp_bersih or not alamat_baru.strip():
+                        st.error("Nama, nomor HP, dan alamat wajib diisi.")
+                    elif not hp_bersih.isdigit() or not 10 <= len(hp_bersih) <= 14:
+                        st.error("Nomor HP harus berupa angka dan terdiri dari 10 sampai 14 digit.")
+                    else:
+                        try:
+                            id_pel = database.tambah_pelanggan(
+                                nama_baru, hp_bersih, alamat_baru
+                            )
+                            audit(
+                                user, "CREATE", "PELANGGAN",
+                                id_referensi=id_pel,
+                                detail=f"nama={nama_baru.strip()}; hp={hp_bersih}",
+                            )
+                            flash(f"✅ Pelanggan **{nama_baru.strip()}** berhasil disimpan.")
+                            st.rerun()
+                        except sqlite3.IntegrityError as e:
+                            audit(
+                                user, "GAGAL_CREATE", "PELANGGAN",
+                                detail=f"nama={nama_baru.strip()}; alasan={pesan_database(e)}",
+                            )
+                            st.error(f"❌ Gagal menyimpan: {pesan_database(e)}")
+
             pelanggan = database.daftar_pelanggan()
             kategori = database.daftar_kategori()
             layanan = database.daftar_layanan_aktif()
@@ -1959,22 +2008,14 @@ def halaman_kasir() -> None:
 
     # ------------------------------------------------------------ riwayat
     with tab_riwayat:
-        # Manager & owner: semua nota. Kasir: hanya nota miliknya.
-        lihat_semua = peran_sekarang() in (MANAGER, OWNER)
-        judul = "Riwayat Semua Nota" if lihat_semua else "Riwayat Nota Saya"
+        # Kasir hanya melihat nota yang dibuat dengan akunnya sendiri.
+        lihat_semua = False
+        judul = "Riwayat Nota Saya"
         st.markdown(
             f'<div class="section-title"><span class="bar"></span>{judul}</div>',
             unsafe_allow_html=True,
         )
-        st.caption(
-            "Hanya baca — Owner dapat menelusuri transaksi seluruh kasir tanpa mengubahnya."
-            if peran_sekarang() == OWNER
-            else (
-                "Manager dapat melihat dan memfilter transaksi seluruh kasir, serta membatalkan nota."
-                if peran_sekarang() == MANAGER
-                else "Anda hanya dapat melihat transaksi yang dibuat dengan akun ini."
-            )
-        )
+        st.caption("Anda hanya dapat melihat transaksi yang dibuat dengan akun ini.")
         c1, c2 = st.columns([3, 2])
         with c1:
             cari = st.text_input(
@@ -2606,8 +2647,9 @@ def halaman_panduan_akses() -> None:
         })
     st.dataframe(pd.DataFrame(baris), hide_index=True, width="stretch")
     st.caption(
-        "Owner **tidak mewarisi** izin Manager: aksesnya baca-saja untuk data bisnis, "
-        "tetapi penuh pada dasbor, laporan, dan jejak audit."
+        "Tiga peran memiliki tugas yang terpisah (separation of duties): tidak ada peran "
+        "yang mewarisi izin peran lain. Owner membaca laporan, Manager mengelola data & akun, "
+        "Kasir menjalankan transaksi."
     )
 
     st.markdown("")
@@ -2616,22 +2658,24 @@ def halaman_panduan_akses() -> None:
         with st.container(border=True):
             st.markdown("**🧑‍💼 Kasir**")
             st.markdown(
-                "Mencatat nota, melihat riwayat transaksi, dan menambah pelanggan. "
-                "Tidak dapat mengubah harga maupun membatalkan nota."
+                "Mengakses dasbor kasir: mencatat transaksi, mencetak/mengunduh nota, "
+                "melihat riwayat nota sendiri, dan mendaftarkan pelanggan baru saat nota "
+                "pertama. Tidak dapat membuka laporan, master data, atau akun."
             )
     with c2:
         with st.container(border=True):
             st.markdown("**🗂️ Manager**")
             st.markdown(
-                "Semua izin kasir ditambah mengubah kategori/layanan/harga, "
-                "membatalkan nota, dan mengelola akun kasir."
+                "Menetapkan akun saat setup awal, mengelola data pelanggan, kategori & "
+                "layanan/harga, serta mengoreksi (membatalkan) nota. Tidak menjalankan "
+                "transaksi kasir dan tidak membuka laporan owner."
             )
     with c3:
         with st.container(border=True):
             st.markdown("**👑 Owner**")
             st.markdown(
-                "Baca-saja: membuka beranda, laporan, dan jejak audit untuk "
-                "mengambil keputusan. Tidak mencatat atau mengubah data bisnis."
+                "Baca-saja: membuka beranda, laporan (termasuk unduh), dan jejak audit "
+                "untuk mengambil keputusan. Tidak mencatat transaksi atau mengubah data bisnis."
             )
 
 
@@ -2657,7 +2701,7 @@ def main() -> None:
         halaman_kelola_akun()
     elif menu.startswith("🔒") and butuh("dasbor_owner"):
         halaman_audit()
-    elif menu.startswith("📘"):
+    elif menu.startswith("📘") and butuh("dasbor_owner"):
         halaman_panduan_akses()
     else:
         # Jaring pengaman: peran apa pun selalu punya menu yang sah.

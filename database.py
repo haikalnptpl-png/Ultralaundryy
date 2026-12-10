@@ -26,6 +26,7 @@ import base64
 import hashlib
 import hmac
 import math
+import re
 import secrets
 import sqlite3
 from contextlib import contextmanager
@@ -193,16 +194,25 @@ def _migrasi_multiuser(conn: sqlite3.Connection) -> None:
 def _bangun_ulang_tabel_user(conn: sqlite3.Connection) -> None:
     """Membangun ulang tabel ``user`` agar CHECK role menerima 'manager'.
 
-    Foreign key dimatikan sementara karena SQLite tidak mendukung
-    ``ALTER TABLE ... DROP CONSTRAINT``.
+    Tabel baru dibuat dengan nama sementara, data disalin, lalu tabel lama
+    dibuang dan tabel sementara di-rename. Cara ini dipilih (bukan
+    ``ALTER TABLE user RENAME``) karena sejak SQLite 3.25 ``RENAME`` ikut
+    menulis ulang referensi foreign key pada tabel lain menjadi
+    ``user_lama`` — referensi itu lalu menggantung saat tabel sementara
+    dihapus. Inilah yang membuat database bawaan repo rusak
+    (``no such table: main.user_lama``).
     """
     lama = {r["name"] for r in conn.execute("PRAGMA table_info(user)")}
+
+    # PRAGMA foreign_keys hanya berpengaruh di luar transaksi.
+    conn.commit()
     conn.execute("PRAGMA foreign_keys = OFF")
+    conn.execute("PRAGMA legacy_alter_table = ON")
     try:
-        conn.execute("ALTER TABLE user RENAME TO user_lama")
+        conn.execute("DROP TABLE IF EXISTS user_baru")
         conn.executescript(
             """
-            CREATE TABLE user (
+            CREATE TABLE user_baru (
                 id_user        INTEGER PRIMARY KEY AUTOINCREMENT,
                 username       TEXT NOT NULL UNIQUE COLLATE NOCASE
                                CHECK (length(trim(username)) > 0),
@@ -218,20 +228,86 @@ def _bangun_ulang_tabel_user(conn: sqlite3.Connection) -> None:
             );
             """
         )
-        kolom_baru = [r["name"] for r in conn.execute("PRAGMA table_info(user)")]
+        kolom_baru = [r["name"] for r in conn.execute("PRAGMA table_info(user_baru)")]
         kolom_ambil = [k for k in kolom_baru if k in lama]
         daftar = ", ".join(kolom_ambil)
         conn.execute(
-            f"INSERT INTO user ({daftar}) SELECT {daftar} FROM user_lama"
+            f"INSERT INTO user_baru ({daftar}) SELECT {daftar} FROM user"
         )
-        conn.execute("DROP TABLE user_lama")
+        conn.execute("DROP TABLE user")
+        conn.execute("ALTER TABLE user_baru RENAME TO user")
+        conn.commit()
     finally:
+        conn.execute("PRAGMA legacy_alter_table = OFF")
+        conn.execute("PRAGMA foreign_keys = ON")
+
+
+def _perbaiki_referensi_user_lama(conn: sqlite3.Connection) -> None:
+    """Membangun ulang tabel yang FK-nya menunjuk tabel sementara ``user_lama``.
+
+    Versi lama ``_bangun_ulang_tabel_user`` memakai ``ALTER TABLE user RENAME``
+    sehingga SQLite menulis ulang foreign key pada ``transaksi`` dan
+    ``audit_log`` menjadi ``"user_lama"``. Setelah ``user_lama`` dihapus,
+    referensi itu menggantung: setiap INSERT/UPDATE pada tabel tersebut gagal
+    dengan ``no such table: main.user_lama``. Fungsi ini mengembalikan
+    referensi ke ``user`` tanpa menghapus data apa pun.
+    """
+    tabel = [
+        r for r in conn.execute(
+            "SELECT name, sql FROM sqlite_master "
+            "WHERE type = 'table' AND sql IS NOT NULL "
+            "AND lower(sql) LIKE '%user_lama%'"
+        )
+    ]
+    if not tabel:
+        return
+
+    conn.commit()
+    conn.execute("PRAGMA foreign_keys = OFF")
+    conn.execute("PRAGMA legacy_alter_table = ON")
+    try:
+        for r in tabel:
+            nama = r["name"]
+            if nama.startswith("sqlite_"):
+                continue
+            ddl = r["sql"].replace('"user_lama"', '"user"').replace(
+                "'user_lama'", '"user"'
+            )
+            pola = re.compile(
+                r"(CREATE\s+TABLE\s+)(?:\"" + re.escape(nama) + r"\"|"
+                + re.escape(nama) + r")(\s*\()",
+                re.IGNORECASE,
+            )
+            ddl_baru, jumlah = pola.subn(
+                lambda m: f'{m.group(1)}"{nama}__baru"{m.group(2)}',
+                ddl,
+                count=1,
+            )
+            if not jumlah:
+                continue
+            kolom = [c["name"] for c in conn.execute(f'PRAGMA table_info("{nama}")')]
+            daftar = ", ".join(f'"{k}"' for k in kolom)
+            conn.execute(f'DROP TABLE IF EXISTS "{nama}__baru"')
+            conn.execute(ddl_baru)
+            conn.execute(
+                f'INSERT INTO "{nama}__baru" ({daftar}) '
+                f'SELECT {daftar} FROM "{nama}"'
+            )
+            conn.execute(f'DROP TABLE "{nama}"')
+            conn.execute(f'ALTER TABLE "{nama}__baru" RENAME TO "{nama}"')
+        conn.commit()
+    finally:
+        conn.execute("PRAGMA legacy_alter_table = OFF")
         conn.execute("PRAGMA foreign_keys = ON")
 
 
 def inisialisasi() -> None:
     """Membuat/migrasi skema dan memastikan akun demo tersedia."""
     with koneksi() as conn:
+        conn.executescript(SKEMA)
+        # DB lama mungkin masih menyimpan FK menggantung ke "user_lama".
+        _perbaiki_referensi_user_lama(conn)
+        # Jalankan lagi agar indeks yang ikut terhapus saat rebuild dipulihkan.
         conn.executescript(SKEMA)
         _migrasi_multiuser(conn)
         conn.execute("CREATE INDEX IF NOT EXISTS idx_transaksi_user ON transaksi(id_user)")

@@ -7,10 +7,12 @@ login multiuser berbasis peran, jejak audit, dan laporan berbasis periode.
 
 🔗 **Demo online:** https://ultralaundryy.streamlit.app/
 
-> ⚠️ Demo Streamlit Cloud memakai `laundry.db` yang ikut ter-commit. Kalau halaman
-> demo menampilkan error **"no such column"** / **"CHECK constraint failed"**, artinya
-> Cloud masih memakai DB lama: buka **Manage app → Reboot app** (atau Clear cache)
-> di dashboard Streamlit Cloud agar DB versi baru ikut ter-deploy.
+> ⚠️ Demo Streamlit Cloud memakai `laundry.db` yang ikut ter-commit.
+> `database.inisialisasi()` sekarang **memperbaiki otomatis** DB lama yang rusak
+> (mis. error `no such table: main.user_lama` akibat migrasi tabel `user` yang
+> setengah jalan). Kalau halaman demo masih menampilkan error, buka
+> **Manage app → Reboot app** di dashboard Streamlit Cloud agar kode & DB terbaru
+> ikut ter-deploy.
 
 ---
 
@@ -46,6 +48,8 @@ Data disimpan otomatis di file **`laundry.db`** (SQLite) di folder yang sama.
 | Kasir | `reva` | `Revaksr4` |
 
 > Khusus demo/tugas — segera ganti password sebelum aplikasi dipakai sungguhan.
+> Tidak ada pendaftaran akun publik: akun baru hanya dibuat **Manager** lewat menu
+> **🔐 Kelola Akun** (sesuai pemisahan tugas 3 peran).
 
 ---
 
@@ -53,18 +57,29 @@ Data disimpan otomatis di file **`laundry.db`** (SQLite) di folder yang sama.
 
 | Tindakan | Kasir | Manager | Owner |
 |---|:---:|:---:|:---:|
-| Lihat barang, riwayat, dan dasbor operasional | ✅ | ✅ | ❌ |
-| Catat nota masuk / keluar | ✅ | ✅ | ❌ |
-| Ubah data barang (harga, kategori, layanan) | ❌ | ✅ | ❌ |
-| Batalkan / koreksi nota | ❌ | ✅ | ❌ |
-| Kelola akun (tambah, ubah peran, nonaktifkan) | ❌ | ✅ | ❌ |
-| Buka dasbor owner (beranda, grafik, laporan) | ❌ | ❌ | ✅ |
-| Ganti sandi sendiri | ✅ | ✅ | ✅ |
+| Menetapkan akun saat setup awal | ❌ | ✅ | ❌ |
+| Melihat Beranda (ringkasan bisnis) | ❌ | ❌ | ✅ |
+| Melihat Laporan | ❌ | ❌ | ✅ |
+| Mengunduh Laporan | ❌ | ❌ | ✅ |
+| Melihat Jejak Audit (log aktivitas) | ❌ | ❌ | ✅ |
+| Mengelola Data Pelanggan | ❌ | ✅ | ❌ |
+| Mengelola Kategori & Layanan | ❌ | ✅ | ❌ |
+| Mengakses Dasbor Kasir | ✅ | ❌ | ❌ |
+| Melakukan transaksi laundry (input pesanan & pembayaran) | ✅ | ❌ | ❌ |
+| Mencetak / mengunduh nota transaksi | ✅ | ❌ | ❌ |
+| Mengganti kata sandi sendiri | ✅ | ✅ | ✅ |
+| Login dan keluar dari akun | ✅ | ✅ | ✅ |
 
-**Owner bersifat baca-saja** untuk data bisnis: dapat membuka Beranda, Laporan, dan
-Jejak Audit, tetapi **tidak** dapat mencatat nota, mengubah barang, atau membatalkan
-nota. **Manager mewarisi seluruh izin Kasir** dan menambah kewenangan master data,
-koreksi nota, serta kelola akun.
+**Tiga peran dengan pemisahan tugas tegas (tidak saling mewarisi):**
+
+- **Kasir** — menjalankan dasbor kasir: mencatat transaksi, mencetak/mengunduh nota,
+  melihat riwayat nota sendiri, dan mendaftarkan pelanggan baru langsung dari halaman
+  Kasir saat nota pertama. Kasir tidak membuka laporan, master data, atau kelola akun.
+- **Manager** — menetapkan akun saat setup awal, mengelola data pelanggan, kategori &
+  layanan/harga, serta mengoreksi (membatalkan) nota lewat tab **Riwayat Transaksi**
+  di Data Pelanggan. Manager tidak menjalankan transaksi kasir.
+- **Owner** — baca-saja: membuka Beranda, Laporan (termasuk unduh), dan Jejak Audit.
+  Owner tidak mencatat transaksi atau mengubah data bisnis.
 
 > Izin didefinisikan satu kali di `IZIN` (dict tindakan → peran) pada `app.py`, lalu
 > dipakai untuk menyusun menu **dan** dijaga ulang lewat `butuh()` di setiap aksi —
@@ -79,7 +94,7 @@ koreksi nota, serta kelola akun.
 | `app.py` | Antarmuka Streamlit: login, menu per peran, form, tabel, nota, laporan, audit, kelola akun |
 | `database.py` | Lapisan data SQLite: skema tabel, seed data, CRUD, query pelaporan, audit log |
 | `laundry.db` | Basis data SQLite (dibuat otomatis saat pertama dijalankan) |
-| `test_app.py` | Pengujian otomatis dengan pytest (23 test) |
+| `test_app.py` | Pengujian otomatis dengan pytest (25 test) |
 | `.streamlit/config.toml` | Konfigurasi tema (warna tombol, latar, font) |
 | `jalankan.bat` | Launcher cepat untuk versi Streamlit (Windows) |
 | `requirements.txt` | Daftar dependensi Python |
@@ -109,11 +124,14 @@ Laporan operasional berdasarkan **periode tanggal** yang dipilih:
 - Daftar transaksi per periode (dapat diunduh CSV).
 - Performa layanan per periode.
 
-### 4. 👥 Data Pelanggan (Kasir, Manager, Owner)
-Tab yang tampil menyesuaikan peran:
-- **Manager** — 5 tab: Daftar (cari & unduh CSV), Tambah, Ubah, Hapus, Riwayat.
-- **Kasir** — Daftar, Tambah (untuk pelanggan baru saat nota pertama), Riwayat.
-- **Owner** — baca-saja: Daftar dan Riwayat.
+### 4. 👥 Data Pelanggan (Manager)
+Halaman ini khusus **Manager** (Kasir mendaftarkan pelanggan baru langsung di halaman
+Kasir). Tab yang tersedia:
+- **Daftar** — cari & unduh CSV.
+- **Tambah** — pelanggan baru.
+- **Ubah** / **Hapus** — perbaikan data.
+- **Riwayat Transaksi** — riwayat nota per pelanggan sekaligus tombol **Batalkan /
+  koreksi nota** (kewenangan Manager).
 
 Nomor HP **wajib unik** dan divalidasi 10–14 digit.
 
@@ -122,16 +140,18 @@ Master data dua tingkat. Kategori memiliki **layanan anak** dengan tarif per kg/
 Layanan dapat di-nonaktifkan (tidak muncul di pilihan transaksi baru, tetapi nota
 lama tetap utuh). Hanya Manager yang dapat mengubah harga, kategori, dan layanan.
 
-### 6. 🛒 Kasir (Kasir, Manager)
-Alur 3 langkah berstruktur:
+### 6. 🛒 Kasir (Kasir)
+Alur 3 langkah berstruktur (khusus peran **Kasir**):
 1. **Data Nota** — pilih pelanggan, tanggal, kode nota otomatis per akun kasir.
+   Pelanggan baru dapat didaftarkan lewat panel **➕ Pelanggan baru** di halaman ini.
 2. **Tambah Cucian** — pilih kategori → layanan → berat/jumlah → tombol **➕ Tambah**
 3. **Keranjang** — berat layanan yang sama otomatis **digabung**, total dihitung
    otomatis, lalu tekan **💾 SIMPAN NOTA**
 
 Keranjang disimpan di `st.session_state` dan baru ditulis ke database saat nota
 disimpan. Tersedia struk nota cetak (HTML) dan unduh nota (.TXT) / riwayat (.CSV).
-Pembatalan nota tersedia untuk **Manager**; Kasir hanya melihat riwayat miliknya.
+Kasir hanya melihat riwayat nota miliknya dan tidak dapat membatalkan nota —
+pembatalan/koreksi dilakukan **Manager** lewat **Data Pelanggan → Riwayat Transaksi**.
 
 ### 7. 🔐 Kelola Akun (Manager)
 - Tambah akun Kasir atau Manager baru.
@@ -160,9 +180,9 @@ Ringkasan matriks izin tiga peran beserta penjelasan tugas masing-masing peran.
 |---|:---:|:---:|:---:|
 | Beranda | ❌ | ❌ | ✅ |
 | Laporan | ❌ | ❌ | ✅ |
-| Data Pelanggan | Baca + tambah | Penuh | Baca-saja |
+| Data Pelanggan | ❌ | ✅ | ❌ |
 | Kategori & Layanan | ❌ | ✅ | ❌ |
-| Kasir (catat nota) | ✅ | ✅ | Baca riwayat saja |
+| Kasir (catat nota) | ✅ | ❌ | ❌ |
 | Kelola Akun | ❌ | ✅ | ❌ |
 | Jejak Audit | ❌ | ❌ | ✅ |
 | Panduan Akses | ❌ | ❌ | ✅ |
@@ -227,7 +247,7 @@ PELANGGAN ──1:N──> TRANSAKSI      │             id_layanan)      │
 ## 🧪 Verifikasi Otomatis
 
 ```bash
-# Jalankan seluruh pengujian (23 test)
+# Jalankan seluruh pengujian (25 test)
 python -m pytest test_app.py -v
 ```
 

@@ -19,6 +19,7 @@ __pycache__/
 
 # Old pre-migration database backup (demo laundry.db is kept)
 laundry_backup_lama.db
+*.db.bak
 
 # OS / editor cruft
 .DS_Store
