@@ -254,9 +254,9 @@ Ultralaundryy/
 
 | Dokumen | Isi |
 |---|---|
-| [`docs/01_erd_dan_kamus_data.pdf`](docs/01_erd_dan_kamus_data.pdf) | Satu ERD seluruh sistem + ringkasan relasi + kamus data tiap tabel (kolom, tipe, PK/FK, constraint, default, keterangan) |
+| [`docs/01_erd_dan_kamus_data.pdf`](docs/01_erd_dan_kamus_data.pdf) | Satu ERD seluruh sistem + ringkasan relasi + kamus data tiap tabel (kolom, tipe, PK/FK, constraint, default, keterangan) + pemetaan jejak aktivitas transaksi (pembuat, pembatal, waktu, alasan) |
 | [`docs/02_matrik_akses_dan_analisis_dasbor.pdf`](docs/02_matrik_akses_dan_analisis_dasbor.pdf) | Matriks hak akses + alasan bisnis, jawaban 4 pertanyaan dasbor, KPI periode vs kondisi saat ini, definisi pembanding, contoh keputusan |
-| [`docs/03_hasil_pengujian.pdf`](docs/03_hasil_pengujian.pdf) | 18 skenario black-box (kondisi awal, langkah, input, hasil diharapkan, hasil aktual, status, bukti) + keluaran pytest |
+| [`docs/03_hasil_pengujian.pdf`](docs/03_hasil_pengujian.pdf) | 18 skenario black-box (kondisi awal, langkah, input, hasil diharapkan, hasil aktual, status) + bukti per skenario + keluaran pytest |
 | [`docs/04_panduan_pengguna.pdf`](docs/04_panduan_pengguna.pdf) | Alur singkat tiap peran beserta tangkapan layar utama |
 | [`docs/erd.png`](docs/erd.png) | Gambar ERD (7 tabel, 6 relasi) |
 | [`docs/screenshot/`](docs/screenshot/) | Tangkapan layar aplikasi live untuk login, Owner, Manager, dan Kasir |
