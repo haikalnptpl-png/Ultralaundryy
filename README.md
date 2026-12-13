@@ -198,7 +198,8 @@ python -m pytest tests/test_hak_akses.py -v
 python -m pytest tests/test_laporan.py -v
 ```
 
-Hasil terakhir 13 Desember 2026: **162 passed, 2 xfailed** (164 test) dalam 136,88 detik.
+Hasil terakhir 13 Desember 2026: **162 passed, 2 xfailed** (164 test),
+sekitar 2–3 menit pada mesin uji (Windows 11, Python 3.14.7).
 
 ---
 
