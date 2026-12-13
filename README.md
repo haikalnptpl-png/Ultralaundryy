@@ -117,6 +117,11 @@ Tidak perlu install apa pun.
 > menampilkan error setelah pembaruan, buka **Manage app → Reboot app** di dashboard
 > Streamlit Cloud agar kode & DB terbaru ikut ter-deploy.
 
+> **Saat demo:** `laundry.db` berisi 6 nota contoh bertanggal **12–19 Oktober 2026**
+> (omzet Rp167.500). Karena hari ini 13 Desember 2026, preset **30 Hari** pada Beranda
+> menampilkan Rp0. Klik **Semua Data** agar seluruh nota dan grafik tampil. Untuk data
+> 30 hari yang penuh, jalankan `python seed_simulasi.py` pada salinan lokal.
+
 ### Opsi 2 — Jalankan di lokal (Windows / PowerShell)
 
 Versi yang dipakai: **Python 3.14.7** dan **Streamlit 1.66.1**
