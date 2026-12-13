@@ -14,12 +14,28 @@ __pycache__/
 # Local AI tooling memory
 .workbuddy-ai/
 
-# Streamlit secrets (keep config.toml, never commit secrets)
+# Secrets and environment variables
+.env
+.env.*
+*.env
 .streamlit/secrets.toml
 
-# Old pre-migration database backup (demo laundry.db is kept)
+# Databases: keep the demo laundry.db, ignore backups and side copies
 laundry_backup_lama.db
 *.db.bak
+*_salinan.db
+salinan_*.db
+sim.db
+
+# Temporary files
+*.tmp
+*.temp
+*.log
+~$*
+*.bak
+*.swp
+*.orig
+*.rej
 
 # OS / editor cruft
 .DS_Store

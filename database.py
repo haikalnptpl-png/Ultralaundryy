@@ -1020,7 +1020,7 @@ def ringkasan() -> dict:
     """
     with koneksi() as conn:
         row = conn.execute(
-            """SELECT COUNT(t.id_transaksi) AS jumlah_transaksi,
+            """SELECT COUNT(DISTINCT t.id_transaksi) AS jumlah_transaksi,
                       COALESCE(SUM(d.berat * d.harga_satuan), 0) AS total_pendapatan,
                       COALESCE(SUM(d.berat), 0) AS total_berat
                  FROM transaksi t

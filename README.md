@@ -1,80 +1,52 @@
 # 🧺 ULTRA LAUNDRY
 ### Sistem Administrasi Transaksi Operasional
 
+**Demo live:** [https://ultralaundryy.streamlit.app/](https://ultralaundryy.streamlit.app/)
+**Repositori:** [https://github.com/haikalnptpl-png/Ultralaundryy](https://github.com/haikalnptpl-png/Ultralaundryy)
+
 Aplikasi **Streamlit + SQLite** untuk mengelola operasional laundry: data pelanggan,
 kategori & layanan beserta tarifnya, transaksi kasir lengkap dengan nota,
 login multiuser berbasis peran, jejak audit, dan laporan berbasis periode.
 
-🔗 **Demo online:** https://ultralaundryy.streamlit.app/
-
-> ⚠️ Demo Streamlit Cloud memakai `laundry.db` yang ikut ter-commit.
-> `database.inisialisasi()` sekarang **memperbaiki otomatis** DB lama yang rusak
-> (mis. error `no such table: main.user_lama` akibat migrasi tabel `user` yang
-> setengah jalan). Kalau halaman demo masih menampilkan error, buka
-> **Manage app → Reboot app** di dashboard Streamlit Cloud agar kode & DB terbaru
-> ikut ter-deploy.
-
 ---
 
-## 🚀 Cara Menjalankan
+## 🎯 Ringkasan Masalah Bisnis
 
-### Opsi 1 — Langsung buka demo online ⭐
-Kunjungi **https://ultralaundryy.streamlit.app/**. Tidak perlu install apa pun.
+Ultra Laundry mencatat pesanan di buku nota dan spreadsheet lepas. Satu baris memuat
+nama, nomor HP, kategori, layanan, berat, dan harga sekaligus, sehingga:
 
-### Opsi 2 — Jalankan di lokal (Windows)
+1. **Data tidak atomik** — sulit dipilah per kategori dan sulit divalidasi.
+2. **Hitungan manual** — rumus mudah terhapus atau bergeser saat antrean ramai,
+   sehingga risiko salah hitung tinggi.
+3. **Tidak ada riwayat terstruktur** — pesanan tidak terhubung lewat kunci identitas,
+   sehingga riwayat pelanggan dan pendapatan per periode sulit ditelusuri.
 
-```bash
-# Install dependensi
-pip install -r requirements.txt
+Sistem ini menggantinya dengan basis data relasional: pelanggan ditulis sekali,
+kategori & layanan menjadi pilihan baku bertarif, tarif disalin ke baris nota saat
+transaksi (sehingga kenaikan harga tidak mengubah nota lama), total dihitung otomatis,
+dan setiap aksi pengguna tercatat di jejak audit.
 
-# Jalankan aplikasi
-streamlit run app.py
-```
-
-Aplikasi terbuka di browser pada **http://localhost:8501**.
-Data disimpan otomatis di file **`laundry.db`** (SQLite) di folder yang sama.
-
----
-
-## 📚 Dokumentasi & Data Simulasi
-
-| Berkas | Isi |
+| Dampak lama | Perbaikan di sistem |
 |---|---|
-| `docs/erd.png` | Satu ERD untuk seluruh sistem: 7 tabel, 6 foreign key, kardinalitas, dan relasi opsional. |
-| `docs/01_erd_dan_kamus_data.pdf` | ERD lengkap + ringkasan relasi + kamus data per tabel (kolom, tipe, PK/FK, constraint, default, keterangan). |
-| `tests/test_hak_akses.py` | Uji matriks izin dan penolakan akses untuk Owner, Manager, dan Kasir. |
-| `seed_simulasi.py` | Pengisi data simulasi multi-periode yang idempoten (aman dijalankan berulang). |
+| Data berumpun dalam satu sel | Tujuh tabel ternormalisasi dengan PK/FK |
+| Hitung manual rawan salah | Total = Σ(berat × harga_satuan), dihitung database |
+| Riwayat tidak tertelusuri | Nota ber-kode, riwayat per pelanggan, laporan periode |
+| Tidak ada kendali akses | 3 peran dengan pemisahan tugas + jejak audit |
 
-### Mengisi data simulasi
+---
 
-```bash
-# Pratinjau rencana tanpa mengubah database
-python seed_simulasi.py --dry-run
+## 👥 Anggota Kelompok dan Peran dalam Tim
 
-# Isi 120 hari terakhir (14 hari terakhir selalu padat)
-python seed_simulasi.py
+| Nama | NIM | Peran dalam tim |
+|---|---|---|
+| Deyra Taftiar M.B | 4.52.24.3.06 | Ketua kelompok; analisis kebutuhan bisnis, koordinasi, laporan & presentasi |
+| Haikal Ronaldo Napitupulu | 4.52.24.3.11 | Pengembang aplikasi: antarmuka Streamlit, RBAC, integrasi, deployment |
+| Latifa Nafiah Putri | 4.52.24.3.14 | Basis data & backend: skema, query laporan, migrasi, seed simulasi |
+| Revalia Apria Sisviyanti | 4.52.24.3.23 | Pengujian & mutu: pytest, uji black-box, tangkapan layar, panduan pengguna |
 
-# Periode dan jumlah pelanggan lain
-python seed_simulasi.py --hari 180 --pelanggan 12
-
-# Hapus hanya data simulasi
-python seed_simulasi.py --hapus
-```
-
-- Kode nota simulasi berformat `SIM-YYYYMMDD-NNN`, sehingga eksekusi ulang
-  **melewati nota yang sudah ada** dan tidak membuat duplikat.
-- Pelanggan simulasi ditandai `[SIM]` dengan nomor HP khusus `0899...`.
-- `--hapus` hanya menghapus nota `SIM-` dan pelanggan `[SIM]` yang tidak lagi
-  memiliki nota; data nyata tidak disentuh.
-- Skrip menulis langsung ke tabel transaksi/detail dan **tidak** membuat entri
-  `audit_log`, karena pembuatan nota lewat skrip bukan aksi pengguna di UI.
-- Untuk mencoba tanpa menyentuh database demo: salin `laundry.db`, lalu jalankan
-  `python seed_simulasi.py --db salinan_laundry.db`.
-
-Diverifikasi pada salinan `laundry.db` tanggal 13 Desember 2026: 120 hari
-menghasilkan 86 nota simulasi; eksekusi kedua menambah 0 nota; `--hapus`
-mengembalikan jumlah nota ke kondisi awal dan `PRAGMA foreign_key_check` tetap
-bersih.
+**Mata kuliah:** Pemograman Bisnis & Perancangan Sistem Administrasi  
+**Dosen Pengampu:** Dwi Budi Santoso, S.Kom., M.Kom  
+**Institusi:** Politeknik Negeri Semarang
 
 ---
 
@@ -95,7 +67,7 @@ bersih.
 
 ---
 
-## 🛡️ Matriks Izin Tindakan (3 Peran)
+## 🛡️ Tiga Peran dan Pemisahan Tugas
 
 | Tindakan | Owner | Manager | Kasir |
 |---|:---:|:---:|:---:|
@@ -112,143 +84,265 @@ bersih.
 | Mengganti kata sandi sendiri | ✅ | ✅ | ✅ |
 | Login dan keluar dari akun | ✅ | ✅ | ✅ |
 
-**Tiga peran dengan pemisahan tugas tegas (tidak saling mewarisi):**
+**Alasan bisnis pembagian tugas** (versi lengkap di
+[`docs/02_matrik_akses_dan_analisis_dasbor.pdf`](docs/02_matrik_akses_dan_analisis_dasbor.pdf)):
 
-- **Owner** — baca-saja: membuka Beranda, Laporan (termasuk unduh), dan Jejak Audit.
-  Owner tidak mencatat transaksi atau mengubah data bisnis.
-- **Manager** — menetapkan akun saat setup awal, mengelola data pelanggan, kategori &
-  layanan/harga, serta mengoreksi (membatalkan) nota lewat tab **Riwayat Transaksi**
-  di Data Pelanggan. Manager tidak menjalankan transaksi kasir.
-- **Kasir** — menjalankan dasbor kasir: mencatat transaksi, mencetak/mengunduh nota,
-  melihat riwayat nota sendiri, dan mendaftarkan pelanggan baru langsung dari halaman
-  Kasir saat nota pertama. Kasir tidak membuka laporan, master data, atau kelola akun.
+- **Owner — baca-saja.** Pemilik menilai kinerja usaha. Bila Owner juga boleh mencatat
+  atau menghapus transaksi, angka yang ia nilai dapat ia ubah sendiri sehingga laporan
+  kehilangan kredibilitas. Owner membuka Beranda, Laporan (termasuk unduh), Jejak Audit,
+  dan Panduan Akses.
+- **Manager — master data dan koreksi.** Manager menjaga mutu data pelanggan, kategori,
+  layanan/harga, menetapkan akun, dan mengoreksi nota lewat **Riwayat Transaksi**.
+  Manager tidak mencatat nota baru agar tidak ada satu orang yang membuat sekaligus
+  menghapus jejak transaksi yang sama.
+- **Kasir — transaksi harian.** Kasir satu-satunya titik sentuh transaksi: memilih atau
+  mendaftarkan pelanggan, mencatat nota, mencetak/mengunduh nota, dan melihat riwayat
+  miliknya. Kasir tidak dapat mengubah tarif, menghapus nota, atau membuka laporan.
 
-> Izin didefinisikan satu kali di `IZIN` (dict tindakan → peran) pada `app.py`, lalu
-> dipakai untuk menyusun menu **dan** dijaga ulang lewat `butuh()` di setiap aksi —
-> jadi menyembunyikan menu saja tidak cukup untuk melewati aturan.
+Prinsip yang dipakai: **least privilege**, **segregation of duties**, dan
+**akuntabilitas** melalui `audit_log`. Izin didefinisikan satu kali di `IZIN`
+(dict tindakan → peran) pada `app.py`, lalu dipakai untuk menyusun menu **dan** dijaga
+ulang lewat `butuh()` di server — menyembunyikan menu saja tidak cukup.
 
 ---
 
-## 📁 Struktur File
+## 🚀 Cara Menjalankan
 
-| File | Isi |
+### Opsi 1 — Langsung buka demo online ⭐
+
+Kunjungi **[https://ultralaundryy.streamlit.app/](https://ultralaundryy.streamlit.app/)**.
+Tidak perlu install apa pun.
+
+> Demo Streamlit Cloud memakai `laundry.db` yang ikut ter-commit. Bila halaman demo
+> menampilkan error setelah pembaruan, buka **Manage app → Reboot app** di dashboard
+> Streamlit Cloud agar kode & DB terbaru ikut ter-deploy.
+
+### Opsi 2 — Jalankan di lokal (Windows / PowerShell)
+
+Versi yang dipakai: **Python 3.14.7** dan **Streamlit 1.66.1**
+(`requirements.txt` mengunci `streamlit==1.66.1`).
+
+```powershell
+# 1. Buat virtual environment
+python -m venv .venv
+
+# 2. Aktifkan (PowerShell)
+.\.venv\Scripts\Activate.ps1
+# Bila kebijakan eksekusi memblokir:
+# Set-ExecutionPolicy -Scope Process Bypass
+
+# 3. Pasang dependensi
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+
+# 4. Jalankan aplikasi
+python -m streamlit run app.py
+```
+
+Aplikasi terbuka di **http://localhost:8501**. Alternatif cepat: klik dua kali
+`jalankan.bat` (launcher Windows). Launcher memakai `.venv` bila ada, lalu memakai
+Python sistem dan memasang `requirements.txt` otomatis bila Streamlit belum tersedia.
+
+### Mulai dari database kosong
+
+Hapus `laundry.db`, lalu jalankan aplikasi. `database.inisialisasi()` membuat ulang
+skema dan data awal secara otomatis: **5 pelanggan, 5 kategori, 15 layanan, 4 nota,
+omzet Rp117.000**.
+
+### Mengisi data simulasi multi-periode
+
+```bash
+# Pratinjau rencana tanpa mengubah database
+python seed_simulasi.py --dry-run
+
+# Isi 120 hari terakhir (14 hari terakhir selalu padat)
+python seed_simulasi.py
+
+# Periode dan jumlah pelanggan lain
+python seed_simulasi.py --hari 180 --pelanggan 12
+
+# Hapus hanya data simulasi
+python seed_simulasi.py --hapus
+
+# Coba tanpa menyentuh database demo
+python seed_simulasi.py --db salinan_laundry.db
+```
+
+- Kode nota simulasi berformat `SIM-YYYYMMDD-NNN`, sehingga eksekusi ulang
+  **melewati nota yang sudah ada** dan tidak membuat duplikat.
+- Pelanggan simulasi ditandai `[SIM]` dengan nomor HP khusus `0899...`.
+- `--hapus` hanya menghapus nota `SIM-` dan pelanggan `[SIM]` yang tidak lagi
+  memiliki nota; data nyata tidak disentuh.
+- Skrip menulis langsung ke tabel transaksi/detail dan **tidak** membuat entri
+  `audit_log`, karena pembuatan nota lewat skrip bukan aksi pengguna di UI.
+
+Diverifikasi pada salinan `laundry.db` tanggal 13 Desember 2026: 120 hari
+menghasilkan 86 nota simulasi; eksekusi kedua menambah 0 nota; `--hapus`
+mengembalikan jumlah nota ke kondisi awal dan `PRAGMA foreign_key_check` tetap
+bersih.
+
+### Menjalankan pengujian
+
+```bash
+# Seluruh pengujian
+python -m pytest -q
+
+# Per berkas
+python -m pytest test_app.py -v
+python -m pytest tests/test_hak_akses.py -v
+python -m pytest tests/test_laporan.py -v
+```
+
+Hasil terakhir 13 Desember 2026: **162 passed, 2 xfailed** (164 test) dalam 136,88 detik.
+
+---
+
+## 📁 Struktur Repositori
+
+```text
+Ultralaundryy/
+├── .gitignore
+├── .streamlit/
+│   └── config.toml
+├── .vscode/                  # konfigurasi demo lokal (launch & task)
+├── README.md
+├── requirements.txt
+├── app.py                    # antarmuka Streamlit + RBAC
+├── database.py               # skema, CRUD, laporan, audit
+├── seed_simulasi.py          # pengisi data simulasi multi-periode
+├── laundry.db                # database demo yang ter-commit
+├── jalankan.bat              # launcher Windows
+├── test_app.py               # 25 test lapisan data
+├── tests/
+│   ├── conftest.py
+│   ├── test_hak_akses.py     # 120 test RBAC
+│   └── test_laporan.py       # 19 test konsistensi laporan
+├── docs/
+│   ├── 01_erd_dan_kamus_data.pdf
+│   ├── 02_matrik_akses_dan_analisis_dasbor.pdf
+│   ├── 03_hasil_pengujian.pdf
+│   ├── 04_panduan_pengguna.pdf
+│   ├── erd.png
+│   └── screenshot/           # 9 tangkapan layar aplikasi live
+├── screenshots/              # arsip tangkapan layar lama (tidak dipakai di dokumen)
+└── assets/
+    └── logo.png
+```
+
+| Berkas | Isi |
 |---|---|
 | `app.py` | Antarmuka Streamlit: login, menu per peran, form, tabel, nota, laporan, audit, kelola akun |
 | `database.py` | Lapisan data SQLite: skema tabel, seed data, CRUD, query pelaporan, audit log |
 | `seed_simulasi.py` | Pengisi data simulasi multi-periode (idempoten; `--dry-run`, `--hapus`) |
-| `laundry.db` | Basis data SQLite (dibuat otomatis saat pertama dijalankan) |
 | `test_app.py` | Pengujian lapisan data dengan pytest (25 test) |
-| `tests/test_hak_akses.py` | Pengujian matriks izin dan penolakan akses 3 peran (120 test; 2 xfail tercatat) |
-| `tests/conftest.py` | Menambahkan root proyek ke `sys.path` agar impor `database`/`app` bekerja dari folder `tests/` |
-| `docs/erd.png` | ERD seluruh sistem (7 tabel, 6 relasi) |
-| `docs/01_erd_dan_kamus_data.pdf` | ERD + kamus data per tabel |
+| `tests/test_hak_akses.py` | Pengujian matriks izin dan penolakan akses 3 peran (120 test) |
+| `tests/test_laporan.py` | Pengujian konsistensi angka laporan & filter periode (19 test) |
+| `tests/conftest.py` | Menambahkan root proyek ke `sys.path` |
+| `docs/` | ERD, kamus data, analisis dasbor, hasil pengujian, panduan pengguna, screenshot |
 | `.streamlit/config.toml` | Konfigurasi tema (warna tombol, latar, font) |
-| `jalankan.bat` | Launcher cepat untuk versi Streamlit (Windows) |
-| `requirements.txt` | Daftar dependensi Python |
-
+| `jalankan.bat` | Launcher cepat untuk Streamlit (Windows) |
 
 ---
 
-## 🧭 Menu Navigasi
+## 📚 Dokumentasi
 
-### 1. 🔐 Login
-- Halaman login dengan username & password.
-- Password disimpan sebagai **hash PBKDF2-HMAC-SHA256** (bukan teks asli).
-- Sandi salah ditolak.
-
-### 2. 🏠 Beranda (Owner)
-Ringkasan operasional dengan `st.metric`: total omzet, jumlah nota, jumlah pelanggan,
-layanan aktif, total qty dicuci, rata-rata per nota, dan nota hari ini.
-Dilengkapi grafik pendapatan per kategori, per layanan, tren 14 hari, 5 transaksi
-terbaru, dan pelanggan teratas. **Semua angka dihitung dinamis** dari
-`detail_transaksi` — tidak ada total yang disimpan di database.
-
-### 3. 📊 Laporan (Owner)
-Laporan operasional berdasarkan **periode tanggal** yang dipilih:
-- Total omzet, jumlah nota, total qty, rata-rata per nota.
-- Grafik omzet harian.
-- Grafik pendapatan per kategori.
-- Daftar transaksi per periode (dapat diunduh CSV).
-- Performa layanan per periode.
-
-### 4. 👥 Data Pelanggan (Manager)
-Halaman ini khusus **Manager** (Kasir mendaftarkan pelanggan baru langsung di halaman
-Kasir). Tab yang tersedia:
-- **Daftar** — cari & unduh CSV.
-- **Tambah** — pelanggan baru.
-- **Ubah** / **Hapus** — perbaikan data.
-- **Riwayat Transaksi** — riwayat nota per pelanggan sekaligus tombol **Batalkan /
-  koreksi nota** (kewenangan Manager).
-
-Nomor HP **wajib unik** dan divalidasi 10–14 digit.
-
-### 5. 🧺 Kategori & Layanan (Manager)
-Master data dua tingkat. Kategori memiliki **layanan anak** dengan tarif per kg/pcs.
-Layanan dapat di-nonaktifkan (tidak muncul di pilihan transaksi baru, tetapi nota
-lama tetap utuh). Hanya Manager yang dapat mengubah harga, kategori, dan layanan.
-
-### 6. 🛒 Kasir (Kasir)
-Alur 3 langkah berstruktur (khusus peran **Kasir**):
-1. **Data Nota** — pilih pelanggan, tanggal, kode nota otomatis per akun kasir.
-   Pelanggan baru dapat didaftarkan lewat panel **➕ Pelanggan baru** di halaman ini.
-2. **Tambah Cucian** — pilih kategori → layanan → berat/jumlah → tombol **➕ Tambah**
-3. **Keranjang** — berat layanan yang sama otomatis **digabung**, total dihitung
-   otomatis, lalu tekan **💾 SIMPAN NOTA**
-
-Keranjang disimpan di `st.session_state` dan baru ditulis ke database saat nota
-disimpan. Tersedia struk nota cetak (HTML) dan unduh nota (.TXT) / riwayat (.CSV).
-Kasir hanya melihat riwayat nota miliknya dan tidak dapat membatalkan nota —
-pembatalan/koreksi dilakukan **Manager** lewat **Data Pelanggan → Riwayat Transaksi**.
-
-### 7. 🔐 Kelola Akun (Manager)
-- Tambah akun Kasir atau Manager baru.
-- Ubah peran akun (Kasir ↔ Manager).
-- Aktifkan/nonaktifkan akun tanpa menghapus riwayat transaksinya.
-- Reset sandi akun lain.
-- Akun **Owner dikunci** dari halaman ini agar pemilik tidak bisa terkunci di luar.
-
-### 8. 🔒 Jejak Audit (Owner)
-Catatan seluruh aksi pengguna:
-- Login/logout dan kegagalan login
-- Pembuatan, perubahan, penghapusan data pelanggan/kategori/layanan
-- Pembuatan dan **pembatalan** nota (beserta alasan)
-- Perubahan peran, status akun, dan reset sandi
-
-Filter tersedia berdasarkan aksi, entitas, dan jumlah baris.
-
-### 9. 📘 Panduan Akses (Owner)
-Ringkasan matriks izin tiga peran beserta penjelasan tugas masing-masing peran.
+| Dokumen | Isi |
+|---|---|
+| [`docs/01_erd_dan_kamus_data.pdf`](docs/01_erd_dan_kamus_data.pdf) | Satu ERD seluruh sistem + ringkasan relasi + kamus data tiap tabel (kolom, tipe, PK/FK, constraint, default, keterangan) |
+| [`docs/02_matrik_akses_dan_analisis_dasbor.pdf`](docs/02_matrik_akses_dan_analisis_dasbor.pdf) | Matriks hak akses + alasan bisnis, jawaban 4 pertanyaan dasbor, KPI periode vs kondisi saat ini, definisi pembanding, contoh keputusan |
+| [`docs/03_hasil_pengujian.pdf`](docs/03_hasil_pengujian.pdf) | 18 skenario black-box (kondisi awal, langkah, input, hasil diharapkan, hasil aktual, status, bukti) + keluaran pytest |
+| [`docs/04_panduan_pengguna.pdf`](docs/04_panduan_pengguna.pdf) | Alur singkat tiap peran beserta tangkapan layar utama |
+| [`docs/erd.png`](docs/erd.png) | Gambar ERD (7 tabel, 6 relasi) |
+| [`docs/screenshot/`](docs/screenshot/) | Tangkapan layar aplikasi live untuk login, Owner, Manager, dan Kasir |
 
 ---
 
-## 👤 Hak Akses Berbasis Peran
+## 📊 Ringkasan Isi Laporan
 
-| Fitur | Kasir | Manager | Owner |
-|---|:---:|:---:|:---:|
-| Beranda | ❌ | ❌ | ✅ |
-| Laporan | ❌ | ❌ | ✅ |
-| Data Pelanggan | ❌ | ✅ | ❌ |
-| Kategori & Layanan | ❌ | ✅ | ❌ |
-| Kasir (catat nota) | ✅ | ❌ | ❌ |
-| Kelola Akun | ❌ | ✅ | ❌ |
-| Jejak Audit | ❌ | ❌ | ✅ |
-| Panduan Akses | ❌ | ❌ | ✅ |
-| Ubah password sendiri | ✅ | ✅ | ✅ |
+### 1. Matriks hak akses dan alasan bisnis
 
-Aksi tanpa izin ditolak oleh antarmuka **dan** dijaga ulang di sisi aksi lewat
-fungsi `butuh()` — menyembunyikan menu saja tidak cukup.
+Matriks lengkap ada di bagian **Tiga Peran dan Pemisahan Tugas** di atas. Rincian
+alasan, penjagaan berlapis, dan konsekuensinya ada di
+[`docs/02`](docs/02_matrik_akses_dan_analisis_dasbor.pdf). Ringkasnya:
 
-> **Batas lapisan.** RBAC ditegakkan di `app.py` (`IZIN`, `menu_untuk()`, `butuh()`).
-> `database.py` adalah lapisan data yang tidak memeriksa peran; fungsi database
-> bukan jalur akses pengguna dan tidak boleh dipanggil langsung dari luar aplikasi
-> untuk melewati aturan.
->
-> **Celah yang dicatat.** `halaman_panduan_akses()` belum memanggil
-> `butuh("dasbor_owner")`; halaman itu hanya dijaga oleh menu dan dispatch
-> `main()`. Isinya teks statis sehingga dampaknya rendah. Pengujian menandainya
-> `xfail(strict=True)` agar celah terlihat dan otomatis menjadi peringatan bila
-> kelak diperbaiki.
+| Peran | Wewenang | Alasan |
+|---|---|---|
+| Owner | Beranda, Laporan, unduh, Audit, Panduan | Penilai kinerja tidak boleh mengubah data yang dinilai |
+| Manager | Akun, pelanggan, kategori/layanan, koreksi nota | Penjaga master data dan pengoreksi, terpisah dari pencatat transaksi |
+| Kasir | Dasbor Kasir, nota, riwayat sendiri | Titik sentuh transaksi; tanpa akses harga, hapus nota, atau laporan |
 
+### 2. Jawaban empat pertanyaan uji dasbor
+
+| Pertanyaan | Jawaban |
+|---|---|
+| **Siapa** | Pengambil keputusan utama: **Owner**. Manager memakai laporan untuk mengendalikan master data; Kasir memakai ringkasan nota untuk pekerjaan harian. |
+| **Apa** | 7 KPI (omzet, nota, pelanggan, layanan aktif, qty, rata-rata/nota, nota hari ini), 4 grafik (omzet per rentang, per kategori, per layanan, tren 14 hari), 2 tabel (transaksi terbaru, pelanggan teratas). |
+| **Kapan** | Preset 7 hari, 30 hari, bulan ini, semua data, dan rentang kustom; batas inklusif di kedua ujung; Laporan memakai filter periode yang sama. |
+| **Lalu apa** | Angka dipakai untuk jadwal staf, stok bahan, prioritas layanan, target omzet, dan program pelanggan (contoh di poin 5). |
+
+### 3. KPI periode vs KPI kondisi saat ini
+
+Angka berikut berasal dari salinan `laundry.db` yang diisi
+`seed_simulasi.py --hari 120 --pelanggan 12` (simulasi berakhir 13 Desember 2026).
+Ini **data simulasi**, bukan data usaha nyata.
+
+| KPI | Definisi | 30 hari (14 Nov–13 Des 2026) | Kondisi saat ini (semua data) |
+|---|---|---:|---:|
+| Total omzet | Σ(berat × harga_satuan) | Rp1.872.000 | Rp4.050.000 |
+| Jumlah nota | COUNT(DISTINCT id_transaksi) | 41 | 92 |
+| Total qty dicuci | Σ berat | 197 | 442 |
+| Rata-rata per nota | omzet ÷ jumlah nota | Rp45.659 | Rp44.022 |
+| Omzet hari ini | omzet 13 Des 2026 | Rp165.500 | Rp165.500 |
+| Nota hari ini | nota 13 Des 2026 | 3 | 3 |
+| Pelanggan | COUNT(pelanggan) | 19 | 19 |
+| Layanan aktif | layanan dengan `aktif = 1` | 15 | 15 |
+
+### 4. Definisi pembanding setara
+
+- **Panjang periode sama:** 30 hari dibandingkan 30 hari sebelumnya
+  (15 Okt–13 Nov 2026), bukan bulan berjalan yang baru 13 hari.
+- **Batas inklusif dan tidak tumpang tindih:** 14 Nov–13 Des vs 15 Okt–13 Nov.
+- **Definisi metrik sama:** omzet selalu Σ(berat × harga_satuan); nota yang dibatalkan
+  sudah dihapus sehingga tidak dihitung pada periode mana pun.
+- **Populasi sama:** semua kategori, layanan, dan pelanggan ikut dihitung.
+- **Sumber sama:** kedua periode berasal dari dataset simulasi yang sama.
+
+| Pembanding 30 hari | Omzet | Nota | Qty | Rata-rata/nota |
+|---|---:|---:|---:|---:|
+| 15 Okt–13 Nov 2026 | Rp663.000 | 17 | 74 | Rp39.000 |
+| 14 Nov–13 Des 2026 | Rp1.872.000 | 41 | 197 | Rp45.659 |
+| Perubahan | +182% | +141% | +166% | +17% |
+
+### 5. Contoh keputusan dari angka simulasi
+
+| Temuan | Interpretasi | Keputusan / tindak lanjut | Penanggung jawab |
+|---|---|---|---|
+| Omzet 30 hari naik 182% | Permintaan naik kuat | Tambah stok deterjen/pewangi dan satu staf akhir pekan; evaluasi 30 hari lagi | Owner + Manager |
+| Boneka + Sprei = 46,7% omzet | Dua kategori menopang hampir separuh omzet | Prioritaskan slot Express, siapkan kemasan, buat bundling Boneka + Sprei | Manager |
+| Cuci Sprei Express Rp275.000 (teratas) | Layanan cepat diminati | Jaga kapasitas mesin Express; upsell dari Reguler | Kasir |
+| Rata-rata/nota naik 17% | Nilai transaksi membaik | Target Rp50.000/nota; dorong minimal 2 jenis cucian per nota | Owner |
+| Karpet Rp292.000 dari 18 nota | Sering, tetapi nilai per nota terendah (Rp16.222) | Tinjau tarif dan buat promo minimal berat | Manager |
+| Pelanggan 08: Rp656.000 dari 25 nota | Pelanggan loyal | Program loyalitas (mis. potongan setelah 10 nota) | Manager |
+
+### 6. Jejak aktivitas transaksi sesuai skema aktual
+
+ERD dan kamus data memuat tabel akun/pengguna, peran, serta jejak aktivitas transaksi.
+Skema aktual **tidak** menyimpan kolom `pembatal` dan `alasan` di tabel `transaksi`;
+keduanya direpresentasikan secara sengaja melalui `audit_log`:
+
+| Informasi | Lokasi di skema aktual |
+|---|---|
+| Pembuat nota | `transaksi.id_user` → `user.id_user` (FK, nama kasir di-join) |
+| Waktu transaksi | `transaksi.tanggal` (ISO `YYYY-MM-DD`) |
+| Pembatal nota | baris `audit_log` dengan `aksi = 'BATAL'`; `id_user` = Manager yang membatalkan |
+| Waktu pembatalan | `audit_log.waktu` (`datetime('now','localtime')`) |
+| Alasan pembatalan | `audit_log.detail`, format `pelanggan=...; alasan=...` |
+| Jejak login/perubahan data | `audit_log` (aksi, entitas, id_referensi, detail) |
+
+Nota yang dibatalkan dihapus dari `transaksi` (detail ikut terhapus lewat
+`ON DELETE CASCADE`), tetapi jejak pembatalannya tetap tersimpan di `audit_log`.
+Pemetaan ini konsisten dengan kode `app.py` dan diuji pada
+`tests/test_hak_akses.py` serta skenario S12 di `docs/03_hasil_pengujian.pdf`.
 
 ---
 
@@ -282,12 +376,84 @@ dinyatakan sebagai foreign key.
 | `pelanggan` | id_pelanggan, nama_pelanggan, **no_hp**, alamat | `no_hp` UNIQUE |
 | `transaksi` | id_transaksi, kode_nota, tanggal, id_pelanggan, **id_user** | `kode_nota` UNIQUE; tanpa kolom total |
 | `detail_transaksi` | id_transaksi, id_layanan, berat, **harga_satuan** | **PK gabungan (id_transaksi, id_layanan)** |
-| `audit_log` | id_audit, waktu, id_user, username, aksi, entitas, id_referensi, detail | Jejak audit |
+| `audit_log` | id_audit, waktu, id_user, username, aksi, entitas, id_referensi, detail | Jejak audit; `id_user` boleh NULL (SET NULL) |
 
 > **Catatan DB demo.** `laundry.db` yang ter-commit berasal dari versi skema lebih
 > awal: beberapa `CHECK` baru ada di `SKEMA` sekarang, dan `transaksi.id_user`
 > masih boleh `NULL`. `inisialisasi()` mengisi `NULL` dengan akun owner; database
 > baru memakai definisi terbaru (`NOT NULL`). PK, FK, UNIQUE, dan tipe kolom sama.
+
+---
+
+## 🧭 Menu Navigasi
+
+### 1. 🔐 Login
+
+- Halaman login dengan username & password.
+- Password disimpan sebagai **hash PBKDF2-HMAC-SHA256** (bukan teks asli).
+- Sandi salah ditolak; akun nonaktif tidak bisa login.
+
+### 2. 🏠 Beranda (Owner)
+
+Ringkasan operasional dengan `st.metric`: total omzet, jumlah nota, jumlah pelanggan,
+layanan aktif, total qty dicuci, rata-rata per nota, dan nota hari ini.
+Dilengkapi grafik pendapatan per kategori, per layanan, tren 14 hari, 5 transaksi
+terbaru, dan pelanggan teratas. **Semua angka dihitung dinamis** dari
+`detail_transaksi` — tidak ada total yang disimpan di database.
+
+### 3. 📊 Laporan (Owner)
+
+Laporan operasional berdasarkan **periode tanggal** yang dipilih:
+
+- Total omzet, jumlah nota, total qty, rata-rata per nota.
+- Grafik omzet harian dan pendapatan per kategori.
+- Daftar transaksi per periode (dapat diunduh CSV).
+- Performa layanan per periode.
+
+### 4. 👥 Data Pelanggan (Manager)
+
+Tab yang tersedia: **Daftar**, **Tambah**, **Ubah**, **Hapus**, dan
+**Riwayat Transaksi**. Nomor HP **wajib unik** dan divalidasi 10–14 digit.
+Pembatalan/koreksi nota dilakukan dari tab Riwayat Transaksi (kewenangan Manager,
+wajib centang konfirmasi, alasan opsional, tercatat di audit).
+
+### 5. 🧺 Kategori & Layanan (Manager)
+
+Master data dua tingkat. Kategori memiliki **layanan anak** dengan tarif per kg/pcs.
+Layanan dapat dinonaktifkan (tidak muncul di pilihan transaksi baru, tetapi nota
+lama tetap utuh). Hanya Manager yang dapat mengubah harga, kategori, dan layanan.
+
+### 6. 🛒 Kasir (Kasir)
+
+Alur 3 langkah:
+
+1. **Data Nota** — pilih pelanggan, tanggal, kode nota otomatis per akun kasir.
+   Pelanggan baru dapat didaftarkan lewat panel **➕ Pelanggan baru**.
+2. **Tambah Cucian** — pilih kategori → layanan → berat/jumlah → **➕ Tambah**.
+3. **Keranjang** — layanan yang sama otomatis **digabung**, total dihitung
+   otomatis, lalu tekan **💾 Simpan Nota**.
+
+Tersedia struk nota cetak (HTML) dan unduh nota (.TXT) / riwayat (.CSV).
+Kasir hanya melihat riwayat nota miliknya dan tidak dapat membatalkan nota.
+
+### 7. 🔐 Kelola Akun (Manager)
+
+- Tambah akun Kasir atau Manager baru.
+- Ubah peran akun (Kasir ↔ Manager).
+- Aktifkan/nonaktifkan akun tanpa menghapus riwayat transaksinya.
+- Reset sandi akun lain.
+- Akun **Owner dikunci** agar pemilik tidak bisa terkunci di luar.
+
+### 8. 🔒 Jejak Audit (Owner)
+
+Catatan seluruh aksi pengguna: login/logout dan kegagalan login, perubahan data
+pelanggan/kategori/layanan, pembuatan dan **pembatalan** nota (beserta alasan),
+perubahan peran/status akun, dan reset sandi. Filter berdasarkan aksi, entitas,
+dan jumlah baris.
+
+### 9. 📘 Panduan Akses (Owner)
+
+Ringkasan matriks izin tiga peran beserta penjelasan tugas masing-masing peran.
 
 ---
 
@@ -317,32 +483,87 @@ dinyatakan sebagai foreign key.
 ## 🧪 Verifikasi Otomatis
 
 ```bash
-# Pengujian lapisan data (25 test)
-python -m pytest test_app.py -v
-
-# Pengujian matriks izin & penolakan akses 3 peran
-python -m pytest tests/test_hak_akses.py -v
-
-# Seluruh pengujian
 python -m pytest -q
 ```
 
 Hasil terakhir pada 13 Desember 2026:
 
-- `test_app.py`: **25 passed**.
-- `tests/test_hak_akses.py`: **118 passed, 2 xfailed** (120 test). Kedua `xfail`
-  adalah celah `halaman_panduan_akses()` yang sengaja dicatat, bukan kegagalan
-  tak terduga.
+| Berkas | Hasil |
+|---|---|
+| `test_app.py` | 25 passed |
+| `tests/test_hak_akses.py` | 118 passed, 2 xfailed (120 test) |
+| `tests/test_laporan.py` | 19 passed |
+| **Total** | **162 passed, 2 xfailed** (164 test) |
 
-Cakupan pengujian: autentikasi, tiga peran (kasir/manager/owner), ubah peran,
-aktif/nonaktif akun, reset sandi, CRUD pelanggan/kategori/layanan, transaksi,
-pembatalan nota, jejak audit, laporan periode, matriks `IZIN`, konsistensi
-`MATRIKS_IZIN`, menu per peran, `butuh()`, penolakan halaman lintas peran, dan
-menu sidebar nyata lewat `AppTest`.
+Kedua `xfail` adalah celah `halaman_panduan_akses()` yang sengaja dicatat, bukan
+kegagalan tak terduga. Cakupan: autentikasi, tiga peran, ubah peran, aktif/nonaktif
+akun, reset sandi, CRUD pelanggan/kategori/layanan, transaksi, pembatalan nota,
+jejak audit, laporan periode, matriks `IZIN`, menu per peran, `butuh()`, penolakan
+halaman lintas peran, sidebar nyata lewat `AppTest`, serta konsistensi angka
+laporan (kartu vs rincian, batas rentang inklusif, periode kosong).
 
-Foreign key SQLite (`PRAGMA foreign_keys = ON`) selalu aktif, sehingga seluruh
-aturan referensi benar-benar ditegakkan oleh mesin database — bukan sekadar
-validasi di antarmuka.
+> **Perbaikan yang ditemukan saat pengujian.** Sebelum pengujian laporan,
+> `ringkasan()` memakai `COUNT(t.id_transaksi)` pada query yang di-join ke
+> `detail_transaksi`, sehingga satu nota dengan dua layanan terhitung dua nota.
+> Fungsi sekarang memakai `COUNT(DISTINCT t.id_transaksi)`, konsisten dengan
+> `omzet_rentang()`. Dampaknya: kartu "Jumlah Nota" dan "Rata-rata per Nota" di
+> Beranda kini benar untuk nota multi-layanan.
+
+> **Batas lapisan.** RBAC ditegakkan di `app.py` (`IZIN`, `menu_untuk()`, `butuh()`).
+> `database.py` adalah lapisan data yang tidak memeriksa peran; fungsi database
+> bukan jalur akses pengguna dan tidak boleh dipanggil langsung dari luar aplikasi
+> untuk melewati aturan.
+>
+> **Celah yang dicatat.** `halaman_panduan_akses()` belum memanggil
+> `butuh("dasbor_owner")`; halaman itu hanya dijaga oleh menu dan dispatch
+> `main()`. Isinya teks statis sehingga dampaknya rendah. Pengujian menandainya
+> `xfail(strict=True)` agar celah terlihat dan otomatis menjadi peringatan bila
+> kelak diperbaiki.
+
+---
+
+## 🖼️ Tangkapan Layar
+
+Seluruh tangkapan layar diambil dari aplikasi live pada 13 Desember 2026 dan
+disimpan di [`docs/screenshot/`](docs/screenshot/).
+
+| Berkas | Halaman |
+|---|---|
+| `01_login.jpg` | Login & akun demo |
+| `02_beranda_owner.jpg` | Beranda Owner (dasbor pengambil keputusan) |
+| `03_laporan_owner.jpg` | Laporan Operasional |
+| `04_jejak_audit_owner.jpg` | Jejak Audit |
+| `05_panduan_akses_owner.jpg` | Panduan Akses |
+| `06_data_pelanggan_manager.jpg` | Data Pelanggan (Manager) |
+| `07_kategori_layanan_manager.jpg` | Kategori & Layanan (Manager) |
+| `08_kelola_akun_manager.jpg` | Kelola Akun (Manager) |
+| `09_kasir_kasir.jpg` | Dasbor Kasir |
+
+![Beranda Owner](docs/screenshot/02_beranda_owner.jpg)
+
+---
+
+## 📖 Sumber dan Alat Bantu
+
+**Sumber rujukan:**
+
+- Materi kuliah Pemograman Bisnis & Perancangan Sistem Administrasi (Modul 1–7) dan
+  arahan dosen pengampu.
+- Deskripsi proses bisnis dan data contoh Ultra Laundry dari laporan kelompok;
+  bukan data pelanggan nyata.
+- Dokumentasi resmi Python 3, Streamlit, SQLite, pandas, Pillow, dan pytest.
+
+**Alat bantu:**
+
+- **Streamlit** untuk antarmuka, **SQLite** untuk basis data, **pandas** untuk tabel,
+  **Pillow** untuk memproses gambar.
+- **pytest** dan `streamlit.testing.v1.AppTest` untuk pengujian otomatis.
+- **ReportLab** dan **pypdf** dipakai di luar runtime untuk membuat dan memeriksa
+  berkas PDF di `docs/`; keduanya **tidak** termasuk `requirements.txt` aplikasi.
+- **Alat bantu AI (OpenCode)** digunakan untuk menyusun draf dokumentasi, memeriksa
+  konsistensi skema dengan kode, dan membantu menulis pengujian. Seluruh kode, angka,
+  dan status pengujian diverifikasi dengan menjalankan aplikasi, `pytest`, dan query
+  langsung ke SQLite; tidak ada tangkapan layar atau hasil uji yang direkayasa.
 
 ---
 
