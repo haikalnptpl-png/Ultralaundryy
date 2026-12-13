@@ -36,6 +36,48 @@ Data disimpan otomatis di file **`laundry.db`** (SQLite) di folder yang sama.
 
 ---
 
+## 📚 Dokumentasi & Data Simulasi
+
+| Berkas | Isi |
+|---|---|
+| `docs/erd.png` | Satu ERD untuk seluruh sistem: 7 tabel, 6 foreign key, kardinalitas, dan relasi opsional. |
+| `docs/01_erd_dan_kamus_data.pdf` | ERD lengkap + ringkasan relasi + kamus data per tabel (kolom, tipe, PK/FK, constraint, default, keterangan). |
+| `tests/test_hak_akses.py` | Uji matriks izin dan penolakan akses untuk Owner, Manager, dan Kasir. |
+| `seed_simulasi.py` | Pengisi data simulasi multi-periode yang idempoten (aman dijalankan berulang). |
+
+### Mengisi data simulasi
+
+```bash
+# Pratinjau rencana tanpa mengubah database
+python seed_simulasi.py --dry-run
+
+# Isi 120 hari terakhir (14 hari terakhir selalu padat)
+python seed_simulasi.py
+
+# Periode dan jumlah pelanggan lain
+python seed_simulasi.py --hari 180 --pelanggan 12
+
+# Hapus hanya data simulasi
+python seed_simulasi.py --hapus
+```
+
+- Kode nota simulasi berformat `SIM-YYYYMMDD-NNN`, sehingga eksekusi ulang
+  **melewati nota yang sudah ada** dan tidak membuat duplikat.
+- Pelanggan simulasi ditandai `[SIM]` dengan nomor HP khusus `0899...`.
+- `--hapus` hanya menghapus nota `SIM-` dan pelanggan `[SIM]` yang tidak lagi
+  memiliki nota; data nyata tidak disentuh.
+- Skrip menulis langsung ke tabel transaksi/detail dan **tidak** membuat entri
+  `audit_log`, karena pembuatan nota lewat skrip bukan aksi pengguna di UI.
+- Untuk mencoba tanpa menyentuh database demo: salin `laundry.db`, lalu jalankan
+  `python seed_simulasi.py --db salinan_laundry.db`.
+
+Diverifikasi pada salinan `laundry.db` tanggal 13 Desember 2026: 120 hari
+menghasilkan 86 nota simulasi; eksekusi kedua menambah 0 nota; `--hapus`
+mengembalikan jumlah nota ke kondisi awal dan `PRAGMA foreign_key_check` tetap
+bersih.
+
+---
+
 ## 🔑 Akun Demo
 
 | Peran | Username | Password |
@@ -93,8 +135,13 @@ Data disimpan otomatis di file **`laundry.db`** (SQLite) di folder yang sama.
 |---|---|
 | `app.py` | Antarmuka Streamlit: login, menu per peran, form, tabel, nota, laporan, audit, kelola akun |
 | `database.py` | Lapisan data SQLite: skema tabel, seed data, CRUD, query pelaporan, audit log |
+| `seed_simulasi.py` | Pengisi data simulasi multi-periode (idempoten; `--dry-run`, `--hapus`) |
 | `laundry.db` | Basis data SQLite (dibuat otomatis saat pertama dijalankan) |
-| `test_app.py` | Pengujian otomatis dengan pytest (25 test) |
+| `test_app.py` | Pengujian lapisan data dengan pytest (25 test) |
+| `tests/test_hak_akses.py` | Pengujian matriks izin dan penolakan akses 3 peran (120 test; 2 xfail tercatat) |
+| `tests/conftest.py` | Menambahkan root proyek ke `sys.path` agar impor `database`/`app` bekerja dari folder `tests/` |
+| `docs/erd.png` | ERD seluruh sistem (7 tabel, 6 relasi) |
+| `docs/01_erd_dan_kamus_data.pdf` | ERD + kamus data per tabel |
 | `.streamlit/config.toml` | Konfigurasi tema (warna tombol, latar, font) |
 | `jalankan.bat` | Launcher cepat untuk versi Streamlit (Windows) |
 | `requirements.txt` | Daftar dependensi Python |
@@ -191,33 +238,56 @@ Ringkasan matriks izin tiga peran beserta penjelasan tugas masing-masing peran.
 Aksi tanpa izin ditolak oleh antarmuka **dan** dijaga ulang di sisi aksi lewat
 fungsi `butuh()` — menyembunyikan menu saja tidak cukup.
 
+> **Batas lapisan.** RBAC ditegakkan di `app.py` (`IZIN`, `menu_untuk()`, `butuh()`).
+> `database.py` adalah lapisan data yang tidak memeriksa peran; fungsi database
+> bukan jalur akses pengguna dan tidak boleh dipanggil langsung dari luar aplikasi
+> untuk melewati aturan.
+>
+> **Celah yang dicatat.** `halaman_panduan_akses()` belum memanggil
+> `butuh("dasbor_owner")`; halaman itu hanya dijaga oleh menu dan dispatch
+> `main()`. Isinya teks statis sehingga dampaknya rendah. Pengujian menandainya
+> `xfail(strict=True)` agar celah terlihat dan otomatis menjadi peringatan bila
+> kelak diperbaiki.
+
 
 ---
 
 ## 🗄️ ERD
 
-```
-USER ──1:N──> TRANSAKSI
-   │
-   └─1:N──> AUDIT_LOG
+![ERD Ultra Laundry](docs/erd.png)
 
-KATEGORI ──1:N──> LAYANAN ──1:N──┐
-    ▲                              │
-    └──────────────────────────────┼──> DETAIL_TRANSAKSI ──N:1──> TRANSAKSI
-                    (lewat layanan)│        PK: (id_transaksi,     │
-PELANGGAN ──1:N──> TRANSAKSI      │             id_layanan)      │
-    no_hp UNIQUE                   └── harga_satuan (salinan tarif)
-```
+Satu ERD untuk seluruh sistem, disusun dari `SKEMA` di `database.py` dan
+diverifikasi terhadap `laundry.db`: **7 tabel, 6 foreign key, tanpa relasi
+tambahan**. Versi lengkap beserta kamus data ada di
+[`docs/01_erd_dan_kamus_data.pdf`](docs/01_erd_dan_kamus_data.pdf).
+
+| Induk | Anak | Foreign key | Kardinalitas | ON DELETE |
+|---|---|---|---|---|
+| `kategori` | `layanan` | `layanan.id_kategori` | 1 : 0..N | RESTRICT |
+| `layanan` | `detail_transaksi` | `detail_transaksi.id_layanan` | 1 : 0..N | RESTRICT |
+| `pelanggan` | `transaksi` | `transaksi.id_pelanggan` | 1 : 0..N | RESTRICT |
+| `user` | `transaksi` | `transaksi.id_user` | 1 : 0..N | RESTRICT |
+| `transaksi` | `detail_transaksi` | `detail_transaksi.id_transaksi` | 1 : 0..N* | CASCADE |
+| `user` | `audit_log` | `audit_log.id_user` | 1 : 0..N (opsional) | SET NULL |
+
+\* Aplikasi menolak nota tanpa baris, sehingga secara operasional transaksi →
+detail adalah 1 : 1..N. Di level database, jumlah minimum baris tidak dapat
+dinyatakan sebagai foreign key.
 
 | Tabel | Kolom | Catatan |
 |---|---|---|
-| `user` | id_user, username, nama_lengkap, password_hash, role, aktif | `username` UNIQUE; role `owner`/`manager`/`kasir` |
+| `user` | id_user, username, nama_lengkap, password_hash, role, aktif, dibuat_pada, terakhir_login | `username` UNIQUE; role `owner`/`manager`/`kasir` |
 | `kategori` | id_kategori, nama_kategori, keterangan | `nama_kategori` UNIQUE |
 | `layanan` | id_layanan, kode_layanan, nama_layanan, satuan, tarif_per_kg, **id_kategori**, aktif | `kode_layanan` UNIQUE, FK ke kategori |
 | `pelanggan` | id_pelanggan, nama_pelanggan, **no_hp**, alamat | `no_hp` UNIQUE |
-| `transaksi` | id_transaksi, kode_nota, tanggal, id_pelanggan, **id_user** | `kode_nota` UNIQUE |
+| `transaksi` | id_transaksi, kode_nota, tanggal, id_pelanggan, **id_user** | `kode_nota` UNIQUE; tanpa kolom total |
 | `detail_transaksi` | id_transaksi, id_layanan, berat, **harga_satuan** | **PK gabungan (id_transaksi, id_layanan)** |
 | `audit_log` | id_audit, waktu, id_user, username, aksi, entitas, id_referensi, detail | Jejak audit |
+
+> **Catatan DB demo.** `laundry.db` yang ter-commit berasal dari versi skema lebih
+> awal: beberapa `CHECK` baru ada di `SKEMA` sekarang, dan `transaksi.id_user`
+> masih boleh `NULL`. `inisialisasi()` mengisi `NULL` dengan akun owner; database
+> baru memakai definisi terbaru (`NOT NULL`). PK, FK, UNIQUE, dan tipe kolom sama.
 
 ---
 
@@ -247,13 +317,28 @@ PELANGGAN ──1:N──> TRANSAKSI      │             id_layanan)      │
 ## 🧪 Verifikasi Otomatis
 
 ```bash
-# Jalankan seluruh pengujian (25 test)
+# Pengujian lapisan data (25 test)
 python -m pytest test_app.py -v
+
+# Pengujian matriks izin & penolakan akses 3 peran
+python -m pytest tests/test_hak_akses.py -v
+
+# Seluruh pengujian
+python -m pytest -q
 ```
+
+Hasil terakhir pada 13 Desember 2026:
+
+- `test_app.py`: **25 passed**.
+- `tests/test_hak_akses.py`: **118 passed, 2 xfailed** (120 test). Kedua `xfail`
+  adalah celah `halaman_panduan_akses()` yang sengaja dicatat, bukan kegagalan
+  tak terduga.
 
 Cakupan pengujian: autentikasi, tiga peran (kasir/manager/owner), ubah peran,
 aktif/nonaktif akun, reset sandi, CRUD pelanggan/kategori/layanan, transaksi,
-pembatalan nota, jejak audit, dan laporan periode.
+pembatalan nota, jejak audit, laporan periode, matriks `IZIN`, konsistensi
+`MATRIKS_IZIN`, menu per peran, `butuh()`, penolakan halaman lintas peran, dan
+menu sidebar nyata lewat `AppTest`.
 
 Foreign key SQLite (`PRAGMA foreign_keys = ON`) selalu aktif, sehingga seluruh
 aturan referensi benar-benar ditegakkan oleh mesin database — bukan sekadar

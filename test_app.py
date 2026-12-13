@@ -120,8 +120,14 @@ def test_reset_password_terlalu_pendek():
         database.reset_password(kasir["id_user"], "abc")
 
 
-def test_manager_bisa_mencatat_nota():
-    """Manager mewarisi izin kasir untuk mencatat nota."""
+def test_lapisan_data_tidak_memeriksa_peran():
+    """Lapisan data menerima ``id_user`` apa pun; RBAC ditegakkan di app.py.
+
+    ``simpan_transaksi()`` tidak mengetahui peran. Halaman Kasir dijaga
+    ``butuh("catat_nota")``, sehingga Manager tidak dapat mencapai fungsi ini
+    lewat antarmuka. Test ini mendokumentasikan batas lapisan, bukan izin
+    Manager untuk mencatat nota.
+    """
     manager = database.cek_login("manager", "Manajerksr0")
     pel = database.tambah_pelanggan("Gita", "087777777777", "Jl. Teratai")
     kat = database.tambah_kategori("Pakaian Manager", "")
