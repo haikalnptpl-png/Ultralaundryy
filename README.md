@@ -2,7 +2,10 @@
 
 **URL aplikasi live:** https://ultralaundryy.streamlit.app/  
 **Repositori:** https://github.com/haikalnptpl-png/Ultralaundryy  
-**Versi PDF:** [01 ERD & kamus data](docs/01_erd_dan_kamus_data.pdf) · [02 Matriks akses & dasbor](docs/02_matrik_akses_dan_analisis_dasbor.pdf) · [03 Hasil pengujian](docs/03_hasil_pengujian.pdf) · [04 Panduan pengguna](docs/04_panduan_pengguna.pdf)
+
+**Laporan kelompok (PDF):** [Kelompok 1 — Ultra Laundry](Kelompok%201_Ultra%20Laundry..pdf)
+
+**Dokumen PDF:** [01 ERD & kamus data](docs/01_erd_dan_kamus_data.pdf) · [02 Matriks akses & dasbor](docs/02_matrik_akses_dan_analisis_dasbor.pdf) · [03 Hasil pengujian](docs/03_hasil_pengujian.pdf) · [04 Panduan pengguna](docs/04_panduan_pengguna.pdf)
 
 Aplikasi web untuk mencatat operasional laundry: data pelanggan, kategori & layanan beserta tarif, transaksi kasir lengkap dengan nota, login multiuser berbasis peran, jejak audit, dan laporan berbasis periode. Masalah bisnis yang diselesaikan:
 
@@ -77,6 +80,7 @@ Satu ERD untuk seluruh sistem, disusun dari `SKEMA` di `database.py` dan diverif
 ## Struktur folder
 
 ```text
+Kelompok 1_Ultra Laundry..pdf  Laporan utama UAS kelompok
 app.py                    Tampilan Streamlit, halaman per peran, dan dispatch
 keamanan.py               Hash sandi PBKDF2, matriks IZIN, menu, dan penjaga butuh()
 laporan.py                Query KPI, omzet, dan laporan per periode
