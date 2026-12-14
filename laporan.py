@@ -11,9 +11,42 @@ wrapper tipis dengan nama yang sama.
 
 from __future__ import annotations
 
+import calendar
 from datetime import date
 
 import database
+
+
+def rentang_pembanding(mulai: str, sampai: str) -> tuple[str, str]:
+    """Cari periode pembanding kalender yang setara dan tidak tumpang tindih."""
+    awal = date.fromisoformat(mulai)
+    akhir = date.fromisoformat(sampai)
+    if awal > akhir:
+        raise ValueError("Tanggal awal periode tidak boleh melewati tanggal akhir.")
+
+    satu_bulan = (awal.year, awal.month) == (akhir.year, akhir.month)
+    hari_terakhir = calendar.monthrange(akhir.year, akhir.month)[1]
+    bulan_penuh = satu_bulan and awal.day == 1 and akhir.day == hari_terakhir
+    bulan_berjalan = (
+        satu_bulan and awal.day == 1 and akhir.day < hari_terakhir
+    )
+    if bulan_penuh or bulan_berjalan:
+        tahun_sebelum, bulan_sebelum = (
+            (awal.year - 1, 12) if awal.month == 1 else (awal.year, awal.month - 1)
+        )
+        hari_akhir = calendar.monthrange(tahun_sebelum, bulan_sebelum)[1]
+        akhir_sebelum = date(
+            tahun_sebelum,
+            bulan_sebelum,
+            hari_akhir if bulan_penuh else min(akhir.day, hari_akhir),
+        )
+        awal_sebelum = date(tahun_sebelum, bulan_sebelum, 1)
+    else:
+        panjang = (akhir - awal).days + 1
+        akhir_sebelum = date.fromordinal(awal.toordinal() - 1)
+        awal_sebelum = date.fromordinal(akhir_sebelum.toordinal() - panjang + 1)
+
+    return awal_sebelum.isoformat(), akhir_sebelum.isoformat()
 
 
 # ------------------------------------------------------------------- laporan
@@ -29,7 +62,8 @@ def ringkasan() -> dict:
                       COALESCE(SUM(d.berat * d.harga_satuan), 0) AS total_pendapatan,
                       COALESCE(SUM(d.berat), 0) AS total_berat
                  FROM transaksi t
-                 LEFT JOIN detail_transaksi d ON d.id_transaksi = t.id_transaksi"""
+                 LEFT JOIN detail_transaksi d ON d.id_transaksi = t.id_transaksi
+                WHERE t.status = 'aktif'"""
         ).fetchone()
         pelanggan = conn.execute("SELECT COUNT(*) FROM pelanggan").fetchone()[0]
         layanan = conn.execute("SELECT COUNT(*) FROM layanan WHERE aktif = 1").fetchone()[0]
@@ -41,7 +75,7 @@ def ringkasan() -> dict:
                       COALESCE(SUM(d.berat * d.harga_satuan), 0) AS total
                  FROM transaksi t
                  LEFT JOIN detail_transaksi d ON d.id_transaksi = t.id_transaksi
-                WHERE t.tanggal = ?""",
+                WHERE t.tanggal = ? AND t.status = 'aktif'""",
             (hari_ini,),
         ).fetchone()
 
@@ -69,6 +103,8 @@ def pendapatan_per_kategori() -> list[dict]:
                  FROM detail_transaksi d
                  JOIN layanan l ON l.id_layanan = d.id_layanan
                  JOIN kategori k ON k.id_kategori = l.id_kategori
+                 JOIN transaksi t ON t.id_transaksi = d.id_transaksi
+                WHERE t.status = 'aktif'
                 GROUP BY k.id_kategori
                 ORDER BY total DESC"""
         ))
@@ -83,6 +119,8 @@ def pendapatan_per_layanan() -> list[dict]:
                  FROM detail_transaksi d
                  JOIN layanan l ON l.id_layanan = d.id_layanan
                  JOIN kategori k ON k.id_kategori = l.id_kategori
+                 JOIN transaksi t ON t.id_transaksi = d.id_transaksi
+                WHERE t.status = 'aktif'
                 GROUP BY l.id_layanan
                 ORDER BY total DESC"""
         ))
@@ -97,6 +135,7 @@ def pelanggan_teratas() -> list[dict]:
                  FROM pelanggan p
                  JOIN transaksi t ON t.id_pelanggan = p.id_pelanggan
                  JOIN detail_transaksi d ON d.id_transaksi = t.id_transaksi
+                WHERE t.status = 'aktif'
                 GROUP BY p.id_pelanggan
                 ORDER BY total DESC"""
         ))
@@ -110,6 +149,7 @@ def transaksi_terbaru(batas: int = 5) -> list[dict]:
                  FROM transaksi t
                  JOIN pelanggan p ON p.id_pelanggan = t.id_pelanggan
                  LEFT JOIN detail_transaksi d ON d.id_transaksi = t.id_transaksi
+                WHERE t.status = 'aktif'
                 GROUP BY t.id_transaksi
                 ORDER BY t.tanggal DESC, t.id_transaksi DESC
                 LIMIT ?""",
@@ -126,6 +166,7 @@ def pendapatan_per_hari(jumlah_hari: int = 14) -> list[dict]:
                  FROM transaksi t
                  JOIN detail_transaksi d ON d.id_transaksi = t.id_transaksi
                 WHERE t.tanggal >= date('now', ?)
+                  AND t.status = 'aktif'
                 GROUP BY t.tanggal
                 ORDER BY t.tanggal""",
             (f"-{jumlah_hari} days",),
@@ -145,7 +186,7 @@ def omzet_rentang(mulai: str, sampai: str) -> dict:
                       COALESCE(SUM(d.berat), 0) AS total_berat
                  FROM transaksi t
                  LEFT JOIN detail_transaksi d ON d.id_transaksi = t.id_transaksi
-                WHERE t.tanggal BETWEEN ? AND ?""",
+                WHERE t.tanggal BETWEEN ? AND ? AND t.status = 'aktif'""",
             (mulai, sampai),
         ).fetchone()
     jml = row["jumlah_transaksi"] or 0
@@ -166,7 +207,7 @@ def pendapatan_per_hari_rentang(mulai: str, sampai: str) -> list[dict]:
                       COALESCE(SUM(d.berat * d.harga_satuan), 0) AS total
                  FROM transaksi t
                  JOIN detail_transaksi d ON d.id_transaksi = t.id_transaksi
-                WHERE t.tanggal BETWEEN ? AND ?
+                WHERE t.tanggal BETWEEN ? AND ? AND t.status = 'aktif'
                 GROUP BY t.tanggal
                 ORDER BY t.tanggal""",
             (mulai, sampai),
@@ -185,7 +226,7 @@ def laporan_per_kategori_rentang(mulai: str, sampai: str) -> list[dict]:
                  JOIN layanan l ON l.id_layanan = d.id_layanan
                  JOIN kategori k ON k.id_kategori = l.id_kategori
                  JOIN transaksi t ON t.id_transaksi = d.id_transaksi
-                WHERE t.tanggal BETWEEN ? AND ?
+                WHERE t.tanggal BETWEEN ? AND ? AND t.status = 'aktif'
                 GROUP BY k.id_kategori
                 ORDER BY total DESC""",
             (mulai, sampai),
@@ -204,7 +245,7 @@ def laporan_per_layanan_rentang(mulai: str, sampai: str) -> list[dict]:
                  JOIN layanan l ON l.id_layanan = d.id_layanan
                  JOIN kategori k ON k.id_kategori = l.id_kategori
                  JOIN transaksi t ON t.id_transaksi = d.id_transaksi
-                WHERE t.tanggal BETWEEN ? AND ?
+                WHERE t.tanggal BETWEEN ? AND ? AND t.status = 'aktif'
                 GROUP BY l.id_layanan
                 ORDER BY total DESC""",
             (mulai, sampai),
@@ -215,6 +256,7 @@ def rentang_tanggal_transaksi() -> tuple[str | None, str | None]:
     """Tanggal transaksi terawal dan terakhir, untuk preset 'Semua Data'."""
     with database.koneksi() as conn:
         row = conn.execute(
-            "SELECT MIN(tanggal) AS awal, MAX(tanggal) AS akhir FROM transaksi"
+            """SELECT MIN(tanggal) AS awal, MAX(tanggal) AS akhir
+                 FROM transaksi WHERE status = 'aktif'"""
         ).fetchone()
     return row["awal"], row["akhir"]

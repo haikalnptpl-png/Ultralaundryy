@@ -111,7 +111,13 @@ CREATE TABLE IF NOT EXISTS transaksi (
     id_pelanggan INTEGER NOT NULL
                  REFERENCES pelanggan(id_pelanggan) ON DELETE RESTRICT,
     id_user      INTEGER NOT NULL
-                 REFERENCES user(id_user) ON DELETE RESTRICT
+                 REFERENCES user(id_user) ON DELETE RESTRICT,
+    status       TEXT NOT NULL DEFAULT 'aktif'
+                 CHECK (status IN ('aktif', 'dibatalkan')),
+    alasan_batal TEXT NOT NULL DEFAULT '',
+    dibatalkan_oleh INTEGER
+                 REFERENCES user(id_user) ON DELETE RESTRICT,
+    dibatalkan_pada TEXT
 );
 
 CREATE TABLE IF NOT EXISTS detail_transaksi (
@@ -308,6 +314,7 @@ def inisialisasi() -> None:
         # Jalankan lagi agar indeks yang ikut terhapus saat rebuild dipulihkan.
         conn.executescript(SKEMA)
         _migrasi_multiuser(conn)
+        _migrasi_jejak_pembatalan(conn)
         conn.execute("CREATE INDEX IF NOT EXISTS idx_transaksi_user ON transaksi(id_user)")
         pastikan_user_awal(conn)
 
@@ -322,6 +329,20 @@ def inisialisasi() -> None:
         kosong = conn.execute("SELECT COUNT(*) FROM kategori").fetchone()[0] == 0
         if kosong:
             isi_data_awal(conn)
+
+
+def _migrasi_jejak_pembatalan(conn: sqlite3.Connection) -> None:
+    """Tambahkan status dan jejak pembatalan tanpa mengubah nota lama."""
+    kolom = {r["name"] for r in conn.execute("PRAGMA table_info(transaksi)")}
+    tambahan = {
+        "status": "TEXT NOT NULL DEFAULT 'aktif' CHECK (status IN ('aktif', 'dibatalkan'))",
+        "alasan_batal": "TEXT NOT NULL DEFAULT ''",
+        "dibatalkan_oleh": "INTEGER REFERENCES user(id_user) ON DELETE RESTRICT",
+        "dibatalkan_pada": "TEXT",
+    }
+    for nama, definisi in tambahan.items():
+        if nama not in kolom:
+            conn.execute(f'ALTER TABLE transaksi ADD COLUMN "{nama}" {definisi}')
 
 
 # ----------------------------------------------------------------------- auth
@@ -885,7 +906,8 @@ def simpan_transaksi(kode_nota: str, tanggal: str, id_pelanggan: int,
 
 def daftar_nota(cari: str = "", id_user: int | None = None,
                id_pembuat: int | None = None,
-               mulai: str | None = None, sampai: str | None = None) -> list[dict]:
+               mulai: str | None = None, sampai: str | None = None,
+               status: str | None = None) -> list[dict]:
     """Daftar nota; kasir dibatasi miliknya, owner dapat memfilter pembuat & periode."""
     kondisi: list[str] = []
     params: list = []
@@ -901,6 +923,11 @@ def daftar_nota(cari: str = "", id_user: int | None = None,
     if sampai:
         kondisi.append("t.tanggal <= ?")
         params.append(sampai)
+    if status:
+        if status not in {"aktif", "dibatalkan"}:
+            raise ValueError("Status nota harus 'aktif' atau 'dibatalkan'.")
+        kondisi.append("t.status = ?")
+        params.append(status)
     if cari.strip():
         pola = f"%{cari.strip()}%"
         kondisi.append("(t.kode_nota LIKE ? OR p.nama_pelanggan LIKE ? OR u.nama_lengkap LIKE ?)")
@@ -908,14 +935,19 @@ def daftar_nota(cari: str = "", id_user: int | None = None,
 
     with koneksi() as conn:
         dasar = """SELECT t.id_transaksi, t.kode_nota, t.tanggal, t.id_user,
+                          t.status, t.alasan_batal, t.dibatalkan_oleh,
+                          t.dibatalkan_pada,
                           p.nama_pelanggan, p.no_hp,
                           u.username AS username_kasir, u.nama_lengkap AS nama_kasir,
+                          pembatal.username AS username_pembatal,
+                          pembatal.nama_lengkap AS nama_pembatal,
                           COALESCE(SUM(d.berat * d.harga_satuan), 0) AS total,
                           COALESCE(SUM(d.berat), 0) AS total_berat,
                           COUNT(d.id_layanan) AS jumlah_item
                      FROM transaksi t
                      JOIN pelanggan p ON p.id_pelanggan = t.id_pelanggan
                      LEFT JOIN user u ON u.id_user = t.id_user
+                     LEFT JOIN user pembatal ON pembatal.id_user = t.dibatalkan_oleh
                      LEFT JOIN detail_transaksi d ON d.id_transaksi = t.id_transaksi"""
         where = " WHERE " + " AND ".join(kondisi) if kondisi else ""
         sql = dasar + where + """ GROUP BY t.id_transaksi
@@ -924,15 +956,19 @@ def daftar_nota(cari: str = "", id_user: int | None = None,
 
 
 def info_nota(kode_nota: str) -> dict | None:
-    """Header nota: kode, tanggal, data pelanggan, dan kasir pembuat."""
+    """Header nota beserta status dan jejak pembatalan."""
     with koneksi() as conn:
         row = conn.execute(
             """SELECT t.id_transaksi, t.kode_nota, t.tanggal, t.id_user,
+                      t.status, t.alasan_batal, t.dibatalkan_oleh, t.dibatalkan_pada,
                       p.nama_pelanggan, p.no_hp, p.alamat,
-                      u.username AS username_kasir, u.nama_lengkap AS nama_kasir
+                      u.username AS username_kasir, u.nama_lengkap AS nama_kasir,
+                      pembatal.username AS username_pembatal,
+                      pembatal.nama_lengkap AS nama_pembatal
                  FROM transaksi t
                  JOIN pelanggan p ON p.id_pelanggan = t.id_pelanggan
                  LEFT JOIN user u ON u.id_user = t.id_user
+                 LEFT JOIN user pembatal ON pembatal.id_user = t.dibatalkan_oleh
                 WHERE t.kode_nota = ?""",
             (kode_nota.strip().upper(),),
         ).fetchone()
@@ -962,12 +998,15 @@ def riwayat_pelanggan(id_pelanggan: int, id_user: int | None = None) -> list[dic
     params = (id_pelanggan, id_user) if id_user is not None else (id_pelanggan,)
     with koneksi() as conn:
         return _baris(conn.execute(
-            f"""SELECT t.kode_nota, t.tanggal, u.nama_lengkap AS nama_kasir,
+            f"""SELECT t.kode_nota, t.tanggal, t.status, t.alasan_batal,
+                      t.dibatalkan_pada, pembatal.nama_lengkap AS nama_pembatal,
+                      u.nama_lengkap AS nama_kasir,
                       COALESCE(SUM(d.berat * d.harga_satuan), 0) AS total,
                       COALESCE(SUM(d.berat), 0) AS total_berat,
                       COUNT(d.id_layanan) AS jumlah_item
                  FROM transaksi t
                  LEFT JOIN user u ON u.id_user = t.id_user
+                 LEFT JOIN user pembatal ON pembatal.id_user = t.dibatalkan_oleh
                  LEFT JOIN detail_transaksi d ON d.id_transaksi = t.id_transaksi
                 WHERE t.id_pelanggan = ? {kondisi}
                 GROUP BY t.id_transaksi
@@ -976,13 +1015,49 @@ def riwayat_pelanggan(id_pelanggan: int, id_user: int | None = None) -> list[dic
         ))
 
 
-def hapus_nota(kode_nota: str) -> bool:
-    """Menghapus nota beserta seluruh baris detailnya (ON DELETE CASCADE)."""
+def batalkan_transaksi(kode_nota: str, alasan: str, pelaku: dict) -> bool:
+    """Batalkan nota tanpa menghapusnya; status, pelaku, waktu, alasan, dan audit atomik."""
+    kode = str(kode_nota).strip().upper()
+    alasan = str(alasan).strip()
+    if not kode:
+        raise ValueError("Kode nota wajib diisi.")
+    if not alasan:
+        raise ValueError("Alasan pembatalan wajib diisi.")
+    if not isinstance(pelaku, dict) or not pelaku.get("id_user"):
+        raise PermissionError("Akun aktif Manager wajib untuk membatalkan nota.")
+
     with koneksi() as conn:
+        akun = conn.execute(
+            "SELECT id_user, username, role, aktif FROM user WHERE id_user = ?",
+            (pelaku["id_user"],),
+        ).fetchone()
+        if akun is None or not akun["aktif"] or akun["role"] != "manager":
+            raise PermissionError("Hanya akun Manager aktif yang boleh membatalkan nota.")
+        nota = conn.execute(
+            "SELECT id_transaksi, status FROM transaksi WHERE kode_nota = ?", (kode,)
+        ).fetchone()
+        if nota is None:
+            raise ValueError("Nota tidak ditemukan.")
+        if nota["status"] == "dibatalkan":
+            raise ValueError("Nota sudah dibatalkan.")
+
         cur = conn.execute(
-            "DELETE FROM transaksi WHERE kode_nota = ?", (kode_nota.strip().upper(),)
+            """UPDATE transaksi
+                  SET status = 'dibatalkan', alasan_batal = ?,
+                      dibatalkan_oleh = ?, dibatalkan_pada = datetime('now', 'localtime')
+                WHERE id_transaksi = ? AND status = 'aktif'""",
+            (alasan, akun["id_user"], nota["id_transaksi"]),
         )
-        return cur.rowcount > 0
+        if cur.rowcount != 1:
+            raise ValueError("Nota tidak ditemukan atau sudah dibatalkan.")
+
+        conn.execute(
+            """INSERT INTO audit_log
+                   (id_user, username, aksi, entitas, id_referensi, detail)
+               VALUES (?, ?, 'BATAL', 'TRANSAKSI', ?, ?)""",
+            (akun["id_user"], akun["username"], kode, f"alasan={alasan}"),
+        )
+        return True
 
 
 # ------------------------------------------------------------------- laporan

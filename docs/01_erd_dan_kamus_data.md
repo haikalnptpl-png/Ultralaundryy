@@ -4,7 +4,7 @@ Dokumen ini disusun dari definisi skema pada `database.py` (konstanta `SKEMA`) d
 
 ## 1. Ringkasan rancangan
 
-Basis data aplikasi memakai SQLite dengan 7 tabel dan 6 foreign key. Foreign key diaktifkan pada setiap koneksi (`PRAGMA foreign_keys = ON` di `database.koneksi()`).
+Basis data aplikasi memakai SQLite dengan 7 tabel dan 7 foreign key. Foreign key diaktifkan pada setiap koneksi (`PRAGMA foreign_keys = ON` di `database.koneksi()`).
 
 | Tabel | Isi |
 | --- | --- |
@@ -12,7 +12,7 @@ Basis data aplikasi memakai SQLite dengan 7 tabel dan 6 foreign key. Foreign key
 | `kategori` | Kelompok layanan, misalnya Pakaian, Karpet, Boneka, Selimut, Sprei. |
 | `layanan` | Data master layanan per kategori beserta satuan, tarif, dan status aktif. |
 | `pelanggan` | Data pelanggan (nama, nomor HP unik, alamat). |
-| `transaksi` | Header nota: kode nota, tanggal, pelanggan, dan kasir pembuat nota. Total tidak disimpan. |
+| `transaksi` | Header nota: kode, tanggal, pelanggan, pembuat, status, dan jejak pembatalan. Total tidak disimpan. |
 | `detail_transaksi` | Baris layanan pada nota: layanan, berat/qty, dan harga satuan yang dikunci saat transaksi. |
 | `audit_log` | Jejak audit aksi penting: login/gagal login, CRUD master data, nota, pembatalan, dan perubahan akun. |
 
@@ -36,12 +36,13 @@ Relasi diambil dari `PRAGMA foreign_key_list` pada setiap tabel. Kardinalitas di
 | 4 | `user` | `transaksi` | `transaksi.id_user` → `user.id_user` | 1 : 0..N | RESTRICT |
 | 5 | `transaksi` | `detail_transaksi` | `detail_transaksi.id_transaksi` → `transaksi.id_transaksi` | 1 : 0..N* | CASCADE |
 | 6 | `user` | `audit_log` | `audit_log.id_user` → `user.id_user` | 1 : 0..N (opsional) | SET NULL |
+| 7 | `user` | `transaksi` | `transaksi.dibatalkan_oleh` → `user.id_user` | 1 : 0..N (opsional) | RESTRICT |
 
 \* Aplikasi menolak nota tanpa baris, sehingga secara operasional `transaksi → detail_transaksi` adalah 1 : 1..N. Di level database jumlah minimum baris tidak dapat dinyatakan sebagai foreign key.
 
 Aturan integritas:
 - `ON DELETE CASCADE` pada `detail_transaksi.id_transaksi`: menghapus nota menghapus seluruh rinciannya.
-- `ON DELETE RESTRICT` pada `layanan.id_kategori`, `detail_transaksi.id_layanan`, `transaksi.id_pelanggan`, dan `transaksi.id_user`: data induk yang masih dipakai tidak dapat dihapus.
+- `ON DELETE RESTRICT` pada `layanan.id_kategori`, `detail_transaksi.id_layanan`, `transaksi.id_pelanggan`, `transaksi.id_user`, dan `transaksi.dibatalkan_oleh`: data induk yang masih dipakai tidak dapat dihapus.
 - `ON DELETE SET NULL` pada `audit_log.id_user`: akun boleh dihapus tanpa menghapus jejak audit; `username` tetap tersimpan.
 - `PRAGMA foreign_keys = ON` dijalankan pada setiap koneksi.
 
@@ -103,13 +104,17 @@ Header nota. Total bayar tidak disimpan; dihitung dinamis dari `detail_transaksi
 | `tanggal` | TEXT | — | NOT NULL; CHECK date(tanggal) IS NOT NULL AND date(tanggal)=tanggal | — | Tanggal nota ISO `YYYY-MM-DD`. |
 | `id_pelanggan` | INTEGER | FK | NOT NULL; FK → pelanggan.id_pelanggan ON DELETE RESTRICT | — | Pelanggan pemilik nota. |
 | `id_user` | INTEGER | FK | NOT NULL; FK → user.id_user ON DELETE RESTRICT | — | Kasir pembuat nota. (DB demo lama bisa berisi NULL; `inisialisasi()` mengisinya dengan id owner.) |
+| `status` | TEXT | — | NOT NULL; CHECK IN ('aktif','dibatalkan') | `'aktif'` | Status transaksi. Nota batal disimpan, tetapi tidak dihitung dalam KPI/omzet. |
+| `alasan_batal` | TEXT | — | NOT NULL | `''` | Alasan wajib yang diisi Manager saat membatalkan nota. |
+| `dibatalkan_oleh` | INTEGER | FK | NULL diizinkan; FK → user.id_user ON DELETE RESTRICT | — | Manager yang membatalkan nota; kosong selama status aktif. |
+| `dibatalkan_pada` | TEXT | — | NULL diizinkan | — | Waktu lokal server saat pembatalan; kosong selama status aktif. |
 
 ### 4.6 Tabel `detail_transaksi`
 Baris layanan pada sebuah nota. Primary key gabungan mencegah layanan yang sama muncul dua kali dalam satu nota.
 
 | Kolom | Tipe | Kunci | Constraint | Default | Keterangan |
 | --- | --- | --- | --- | --- | --- |
-| `id_transaksi` | INTEGER | PK, FK | NOT NULL; PK gabungan; FK → transaksi.id_transaksi ON DELETE CASCADE | — | Nota induk. Hapus nota menghapus seluruh baris detailnya. |
+| `id_transaksi` | INTEGER | PK, FK | NOT NULL; PK gabungan; FK → transaksi.id_transaksi ON DELETE CASCADE | — | Nota induk. Detail tetap ada setelah nota dibatalkan; cascade hanya berlaku bila nota secara administratif dihapus. |
 | `id_layanan` | INTEGER | PK, FK | NOT NULL; PK gabungan; FK → layanan.id_layanan ON DELETE RESTRICT | — | Layanan yang dicuci. Layanan yang dipakai nota tidak dapat dihapus. |
 | `berat` | REAL | — | NOT NULL; CHECK berat > 0 | — | Kuantitas kg/pcs sesuai satuan layanan. Layanan sama dalam satu nota digabung aplikasi. |
 | `harga_satuan` | INTEGER | — | NOT NULL; CHECK typeof(harga_satuan)='integer' AND harga_satuan >= 0 | — | Salinan tarif saat nota dibuat; kenaikan tarif tidak mengubah nota lama. |
@@ -130,19 +135,21 @@ Jejak audit seluruh aksi penting.
 
 ## 5. Jejak aktivitas transaksi
 
-Skema aktual **tidak** menyimpan kolom `pembatal` atau `alasan` di tabel `transaksi`. Pembuat nota tercatat pada `transaksi`, sedangkan pembatal, waktu pembatalan, dan alasannya direpresentasikan melalui `audit_log`.
+Pembuat, pembatal, waktu, alasan, dan status disimpan pada tabel `transaksi`; peristiwa pembatalan juga dicatat di `audit_log` dalam transaksi SQLite yang sama.
 
 | Informasi | Lokasi pada skema | Keterangan |
 | --- | --- | --- |
 | Pembuat nota | `transaksi.id_user` → `user.id_user` | FK ke akun kasir. Nama/username diambil dengan join ke `user`. |
 | Waktu transaksi | `transaksi.tanggal` | Tanggal nota ISO `YYYY-MM-DD`; dasar filter periode. |
-| Pembatal nota | `audit_log.aksi = 'BATAL'` | Baris audit menyimpan `id_user` dan `username` Manager pembatal. |
-| Waktu pembatalan | `audit_log.waktu` | `datetime('now','localtime')` saat aksi dijalankan. |
-| Alasan pembatalan | `audit_log.detail` | Format `pelanggan=...; alasan=...` (alasan '-' bila kosong). |
+| Status nota | `transaksi.status` | `'aktif'` atau `'dibatalkan'`; hanya nota aktif masuk laporan dan KPI. |
+| Pembatal nota | `transaksi.dibatalkan_oleh` → `user.id_user` | Akun Manager tersimpan sebagai FK; label dan username ditampilkan melalui join. |
+| Waktu pembatalan | `transaksi.dibatalkan_pada` | `datetime('now','localtime')` saat aksi dijalankan. |
+| Alasan pembatalan | `transaksi.alasan_batal` | Wajib diisi; juga disalin ke rincian audit. |
+| Audit pembatalan | `audit_log.aksi = 'BATAL'` | Baris audit dan perubahan status disimpan atomik pada koneksi yang sama. |
 | Peran akun | `user.role` dan `user.aktif` | Role: owner/manager/kasir. Akun `aktif=0` tidak dapat login. |
 | Login/perubahan data | `audit_log` | Mencakup LOGIN, GAGAL_LOGIN, CRUD master data, pembuatan nota, pembatalan, perubahan akun. |
 
-Saat nota dibatalkan, baris `transaksi` dan `detail_transaksi` dihapus (detail mengikuti `ON DELETE CASCADE`), tetapi baris audit `BATAL` tetap tersimpan. Dengan demikian jejak pembuat, pembatal, waktu, dan alasan tetap dapat diaudit meskipun nota sudah tidak ada.
+Saat nota dibatalkan, baris nota dan rincian **tidak dihapus**. Status dan jejak pembatalan diperbarui, lalu audit dicatat; seluruh data tetap dapat ditelusuri dan nota batal tidak masuk rekap pendapatan.
 
 ## 6. Indeks dan integritas
 

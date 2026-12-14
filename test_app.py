@@ -249,19 +249,44 @@ def test_berat_sama_digabung():
     assert rincian[0]["berat"] == 5.0
 
 
-def test_hapus_nota():
+def test_pembatalan_menyimpan_nota_dan_jejak():
     pel = database.tambah_pelanggan("Dedi", "084444444444", "Jl. Cempaka")
     kat = database.tambah_kategori("Boneka Test", "")
     lay = database.tambah_layanan("LYN-BON", "Cuci Boneka", "pcs", 12000, kat)
     owner = database.cek_login("admin", "admin123")
+    manager = database.cek_login("manager", "Manajerksr0")
 
     database.simpan_transaksi(
         "NOTA-TEST-003", "2026-12-03", pel, owner["id_user"],
         [{"id_layanan": lay, "berat": 2.0}],
     )
     assert database.info_nota("NOTA-TEST-003") is not None
-    assert database.hapus_nota("NOTA-TEST-003")
-    assert database.info_nota("NOTA-TEST-003") is None
+    assert database.batalkan_transaksi("NOTA-TEST-003", "Salah input berat", manager)
+    nota = database.info_nota("NOTA-TEST-003")
+    assert nota["status"] == "dibatalkan"
+    assert nota["alasan_batal"] == "Salah input berat"
+    assert nota["username_pembatal"] == "manager"
+    assert nota["dibatalkan_pada"]
+    assert len(database.rincian_nota("NOTA-TEST-003")) == 1
+    assert database.daftar_audit(aksi="BATAL")[0]["id_referensi"] == "NOTA-TEST-003"
+
+
+def test_hanya_manager_aktif_dapat_membatalkan_nota():
+    pel = database.tambah_pelanggan("Pelanggan Uji", "084444444445", "Jl. Uji")
+    kasir = database.cek_login("deyra", "Deyraksr1")
+    layanan = database.daftar_layanan_aktif()[0]
+    database.simpan_transaksi(
+        "NOTA-TEST-004", "2026-12-03", pel, kasir["id_user"],
+        [{"id_layanan": layanan["id_layanan"], "berat": 1.0}],
+    )
+
+    with pytest.raises(PermissionError):
+        database.batalkan_transaksi("NOTA-TEST-004", "Salah input", kasir)
+    with pytest.raises(ValueError, match="wajib"):
+        database.batalkan_transaksi(
+            "NOTA-TEST-004", " ", database.cek_login("manager", "Manajerksr0")
+        )
+    assert database.info_nota("NOTA-TEST-004")["status"] == "aktif"
 
 
 # ------------------------------------------------------------------ audit

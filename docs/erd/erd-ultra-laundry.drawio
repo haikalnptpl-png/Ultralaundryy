@@ -1,48 +1,74 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <mxfile host="app.diagrams.net" agent="opencode" version="24.0.0">
   <diagram id="erd-ultra-laundry" name="ERD Ultra Laundry">
-    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1200" pageHeight="850" math="0" shadow="0">
+    <mxGraphModel dx="1200" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1200" pageHeight="900" math="0" shadow="0">
       <root>
         <mxCell id="0"/>
         <mxCell id="1" parent="0"/>
         <mxCell id="user" value="&lt;b&gt;user&lt;/b&gt;&lt;br&gt;&lt;br&gt;&lt;span style=&quot;font-size:10px&quot;&gt;id_user  INTEGER  PK&lt;br&gt;username  TEXT  U&lt;br&gt;nama_lengkap  TEXT&lt;br&gt;password_hash  TEXT&lt;br&gt;role  TEXT  (owner/manager/kasir)&lt;br&gt;aktif  INTEGER&lt;br&gt;dibuat_pada  TEXT&lt;br&gt;terakhir_login  TEXT&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=8;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
-          <mxGeometry x="40" y="40" width="300" height="240" as="geometry"/>
+          <mxGeometry x="40" y="60" width="280" height="240" as="geometry"/>
         </mxCell>
         <mxCell id="audit_log" value="&lt;b&gt;audit_log&lt;/b&gt;&lt;br&gt;&lt;br&gt;&lt;span style=&quot;font-size:10px&quot;&gt;id_audit  INTEGER  PK&lt;br&gt;waktu  TEXT&lt;br&gt;id_user  INTEGER  FK (NULL)&lt;br&gt;username  TEXT&lt;br&gt;aksi  TEXT&lt;br&gt;entitas  TEXT&lt;br&gt;id_referensi  TEXT&lt;br&gt;detail  TEXT&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=8;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
-          <mxGeometry x="820" y="40" width="320" height="250" as="geometry"/>
+          <mxGeometry x="840" y="60" width="320" height="240" as="geometry"/>
         </mxCell>
         <mxCell id="kategori" value="&lt;b&gt;kategori&lt;/b&gt;&lt;br&gt;&lt;br&gt;&lt;span style=&quot;font-size:10px&quot;&gt;id_kategori  INTEGER  PK&lt;br&gt;nama_kategori  TEXT  U&lt;br&gt;keterangan  TEXT&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=8;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;" vertex="1" parent="1">
-          <mxGeometry x="40" y="360" width="300" height="130" as="geometry"/>
+          <mxGeometry x="40" y="400" width="280" height="150" as="geometry"/>
         </mxCell>
         <mxCell id="layanan" value="&lt;b&gt;layanan&lt;/b&gt;&lt;br&gt;&lt;br&gt;&lt;span style=&quot;font-size:10px&quot;&gt;id_layanan  INTEGER  PK&lt;br&gt;kode_layanan  TEXT  U&lt;br&gt;nama_layanan  TEXT&lt;br&gt;satuan  TEXT&lt;br&gt;tarif_per_kg  INTEGER&lt;br&gt;id_kategori  INTEGER  FK&lt;br&gt;aktif  INTEGER&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=8;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;" vertex="1" parent="1">
-          <mxGeometry x="420" y="340" width="320" height="200" as="geometry"/>
+          <mxGeometry x="400" y="380" width="320" height="220" as="geometry"/>
         </mxCell>
         <mxCell id="pelanggan" value="&lt;b&gt;pelanggan&lt;/b&gt;&lt;br&gt;&lt;br&gt;&lt;span style=&quot;font-size:10px&quot;&gt;id_pelanggan  INTEGER  PK&lt;br&gt;nama_pelanggan  TEXT&lt;br&gt;no_hp  TEXT  U&lt;br&gt;alamat  TEXT&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=8;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;" vertex="1" parent="1">
-          <mxGeometry x="40" y="580" width="300" height="150" as="geometry"/>
+          <mxGeometry x="40" y="620" width="280" height="160" as="geometry"/>
         </mxCell>
-        <mxCell id="transaksi" value="&lt;b&gt;transaksi&lt;/b&gt;&lt;br&gt;&lt;br&gt;&lt;span style=&quot;font-size:10px&quot;&gt;id_transaksi  INTEGER  PK&lt;br&gt;kode_nota  TEXT  U&lt;br&gt;tanggal  TEXT&lt;br&gt;id_pelanggan  INTEGER  FK&lt;br&gt;id_user  INTEGER  FK&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=8;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;" vertex="1" parent="1">
-          <mxGeometry x="420" y="600" width="320" height="170" as="geometry"/>
+        <mxCell id="transaksi" value="&lt;b&gt;transaksi&lt;/b&gt;&lt;br&gt;&lt;br&gt;&lt;span style=&quot;font-size:10px&quot;&gt;id_transaksi  INTEGER  PK&lt;br&gt;kode_nota  TEXT  U&lt;br&gt;tanggal  TEXT&lt;br&gt;id_pelanggan  INTEGER  FK&lt;br&gt;id_user  INTEGER  FK pembuat&lt;br&gt;status  TEXT (aktif/dibatalkan)&lt;br&gt;alasan_batal  TEXT&lt;br&gt;dibatalkan_oleh  INTEGER  FK&lt;br&gt;dibatalkan_pada  TEXT&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=8;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="840" y="420" width="320" height="280" as="geometry"/>
         </mxCell>
         <mxCell id="detail_transaksi" value="&lt;b&gt;detail_transaksi&lt;/b&gt;&lt;br&gt;&lt;br&gt;&lt;span style=&quot;font-size:10px&quot;&gt;id_transaksi  INTEGER  PK/FK&lt;br&gt;id_layanan  INTEGER  PK/FK&lt;br&gt;berat  REAL&lt;br&gt;harga_satuan  INTEGER&lt;/span&gt;" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=8;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;" vertex="1" parent="1">
-          <mxGeometry x="820" y="560" width="320" height="150" as="geometry"/>
+          <mxGeometry x="400" y="660" width="320" height="170" as="geometry"/>
         </mxCell>
-        <mxCell id="e1" value="1 : 0..N" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;startArrow=ERone;startFill=0;endArrow=ERmany;endFill=0;strokeWidth=1.4;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="kategori" target="layanan">
+        <mxCell id="e1" value="1 : 0..N" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitPerimeter=1;entryX=0;entryY=0.43;entryPerimeter=1;startArrow=ERone;startFill=0;endArrow=ERmany;endFill=0;strokeWidth=1.4;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="kategori" target="layanan">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
-        <mxCell id="e2" value="1 : 0..N" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;startArrow=ERone;startFill=0;endArrow=ERmany;endFill=0;strokeWidth=1.4;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="layanan" target="detail_transaksi">
+        <mxCell id="e2" value="1 : 0..N" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitPerimeter=1;entryX=0.5;entryY=0;entryPerimeter=1;startArrow=ERone;startFill=0;endArrow=ERmany;endFill=0;strokeWidth=1.4;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="layanan" target="detail_transaksi">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
-        <mxCell id="e3" value="1 : 0..N" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;startArrow=ERone;startFill=0;endArrow=ERmany;endFill=0;strokeWidth=1.4;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="pelanggan" target="transaksi">
+        <mxCell id="e3" value="1 : 0..N" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.19;exitPerimeter=1;entryX=0;entryY=0.64;entryPerimeter=1;startArrow=ERone;startFill=0;endArrow=ERmany;endFill=0;strokeWidth=1.4;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="pelanggan" target="transaksi">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="800" y="650"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e4" value="pembuat 1 : 0..N" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.83;exitPerimeter=1;entryX=0;entryY=0.29;entryPerimeter=1;startArrow=ERone;startFill=0;endArrow=ERmany;endFill=0;strokeWidth=1.4;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="user" target="transaksi">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="360" y="260"/>
+              <mxPoint x="360" y="330"/>
+              <mxPoint x="800" y="330"/>
+              <mxPoint x="800" y="500"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e5" value="1 : 0..N" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.93;exitPerimeter=1;entryX=1;entryY=0.5;entryPerimeter=1;startArrow=ERone;startFill=0;endArrow=ERmany;endFill=0;strokeWidth=1.4;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="transaksi" target="detail_transaksi">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="780" y="680"/>
+              <mxPoint x="780" y="745"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e6" value="1 : 0..N (opsional)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitPerimeter=1;entryX=0;entryY=0.5;entryPerimeter=1;startArrow=ERone;startFill=0;endArrow=ERmany;endFill=0;strokeWidth=1.4;labelBackgroundColor=#ffffff;dashed=1;" edge="1" parent="1" source="user" target="audit_log">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
-        <mxCell id="e4" value="1 : 0..N" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;startArrow=ERone;startFill=0;endArrow=ERmany;endFill=0;strokeWidth=1.4;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="user" target="transaksi">
-          <mxGeometry relative="1" as="geometry"/>
-        </mxCell>
-        <mxCell id="e5" value="1 : 0..N" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;startArrow=ERone;startFill=0;endArrow=ERmany;endFill=0;strokeWidth=1.4;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="transaksi" target="detail_transaksi">
-          <mxGeometry relative="1" as="geometry"/>
-        </mxCell>
-        <mxCell id="e6" value="1 : 0..N (opsional)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;startArrow=ERone;startFill=0;endArrow=ERmany;endFill=0;strokeWidth=1.4;labelBackgroundColor=#ffffff;dashed=1;" edge="1" parent="1" source="user" target="audit_log">
-          <mxGeometry relative="1" as="geometry"/>
+        <mxCell id="e7" value="pembatal 1 : 0..N (opsional)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.88;exitPerimeter=1;entryX=0;entryY=0.79;entryPerimeter=1;startArrow=ERone;startFill=0;endArrow=ERmany;endFill=0;strokeWidth=1.4;labelBackgroundColor=#ffffff;dashed=1;" edge="1" parent="1" source="user" target="transaksi">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="380" y="270"/>
+              <mxPoint x="380" y="355"/>
+              <mxPoint x="820" y="355"/>
+              <mxPoint x="820" y="640"/>
+            </Array>
+          </mxGeometry>
         </mxCell>
       </root>
     </mxGraphModel>

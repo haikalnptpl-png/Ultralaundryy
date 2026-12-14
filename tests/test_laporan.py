@@ -29,6 +29,7 @@ from pathlib import Path
 import pytest
 
 import database
+import laporan
 
 
 # ------------------------------------------------------------------ fixture
@@ -269,11 +270,45 @@ def test_rentang_tanggal_transaksi_kosong():
     assert awal is None and akhir is None
 
 
+def test_kpi_kondisi_saat_ini_tidak_berubah_oleh_filter_periode():
+    _siapkan_data()
+    kondisi_awal = database.ringkasan()
+    laporan.omzet_rentang("2026-01-10", "2026-01-11")
+    kondisi_akhir = database.ringkasan()
+
+    assert kondisi_akhir == kondisi_awal
+    assert laporan.omzet_rentang("2026-01-10", "2026-01-11")["total_pendapatan"] == 29000
+
+
+@pytest.mark.parametrize(
+    ("mulai", "sampai", "diharapkan"),
+    [
+        ("2026-03-01", "2026-03-31", ("2026-02-01", "2026-02-28")),
+        ("2026-03-01", "2026-03-14", ("2026-02-01", "2026-02-14")),
+        ("2026-03-10", "2026-03-16", ("2026-03-03", "2026-03-09")),
+        ("2026-01-01", "2026-02-28", ("2025-11-03", "2025-12-31")),
+    ],
+)
+def test_rentang_pembanding_setara(mulai, sampai, diharapkan):
+    assert laporan.rentang_pembanding(mulai, sampai) == diharapkan
+
+
+def test_rentang_pembanding_menolak_tanggal_terbalik():
+    with pytest.raises(ValueError, match="Tanggal awal"):
+        laporan.rentang_pembanding("2026-03-20", "2026-03-10")
+
+
 # ------------------------------------------------------------------ pembatalan
 
 def test_nota_dibatalkan_keluar_dari_laporan():
     _siapkan_data()
-    assert database.hapus_nota("NOTA-B")
+    manager = database.cek_login("manager", "Manajerksr0")
+    assert database.batalkan_transaksi("NOTA-B", "Kesalahan pencatatan simulasi", manager)
+    assert database.info_nota("NOTA-B")["status"] == "dibatalkan"
+    assert len(database.rincian_nota("NOTA-B")) == 1
+    assert [r["kode_nota"] for r in database.daftar_nota(status="aktif")] == [
+        "NOTA-C", "NOTA-A",
+    ]
 
     r = database.omzet_rentang("2026-01-01", "2026-01-31")
     assert r["jumlah_transaksi"] == 2

@@ -922,6 +922,7 @@ def halaman_beranda() -> None:
         with o4:
             st.metric("📊 Rata-rata / Nota", rupiah(omzet["rata_rata_nota"]), border=True)
 
+        tampilkan_perbandingan_periode(mulai, sampai, omzet)
         harian_rentang = laporan.pendapatan_per_hari_rentang(
             mulai.isoformat(), sampai.isoformat()
         )
@@ -1267,35 +1268,44 @@ def halaman_pelanggan() -> None:
                         "total": "Total",
                         "total_berat": "Total Qty",
                         "jumlah_item": "Jumlah Item",
+                        "status": "Status",
+                        "alasan_batal": "Alasan Pembatalan",
+                        "dibatalkan_pada": "Dibatalkan Pada",
+                        "nama_pembatal": "Dibatalkan Oleh",
                     }
                 )
                 df["Total"] = df["Total"].apply(rupiah)
+                aktif = [r for r in riwayat if r["status"] == "aktif"]
                 m1, m2, m3 = st.columns(3)
-                m1.metric("Jumlah Nota", len(riwayat), border=True)
-                m2.metric("Total Qty", f"{sum(r['total_berat'] for r in riwayat):g}", border=True)
-                m3.metric("Total Belanja", rupiah(sum(r["total"] for r in riwayat)), border=True)
+                m1.metric("Jumlah Nota Aktif", len(aktif), border=True)
+                m2.metric("Total Qty Aktif", f"{sum(r['total_berat'] for r in aktif):g}", border=True)
+                m3.metric("Total Belanja Aktif", rupiah(sum(r["total"] for r in aktif)), border=True)
                 st.markdown("")
                 st.dataframe(
-                    df[["Kode Nota", "Tanggal", "Kasir", "Jumlah Item", "Total Qty", "Total"]],
+                    df[[
+                        "Kode Nota", "Tanggal", "Kasir", "Jumlah Item", "Total Qty",
+                        "Total", "Status", "Dibatalkan Oleh", "Dibatalkan Pada",
+                        "Alasan Pembatalan",
+                    ]],
                     hide_index=True,
                     width="stretch",
                 )
 
                 # Koreksi nota adalah kewenangan Manager (bukan transaksi baru).
-                if boleh(peran_sekarang(), "batalkan_nota"):
+                if boleh(peran_sekarang(), "batalkan_nota") and aktif:
                     st.markdown("")
                     with st.expander("🚫 Batalkan / koreksi nota"):
                         kode_batal = st.selectbox(
                             "Pilih nota yang akan dibatalkan",
-                            [r["kode_nota"] for r in riwayat],
+                            [r["kode_nota"] for r in aktif],
                             key=f"batal_riwayat_{idx}",
                         )
                         st.warning(
-                            f"Nota **{kode_batal}** akan dihapus beserta seluruh rinciannya. "
-                            "Aksi ini tercatat di jejak audit dan tidak bisa dibatalkan."
+                            f"Nota **{kode_batal}** akan ditandai dibatalkan. "
+                            "Nota dan rinciannya tetap tersimpan untuk audit."
                         )
                         alasan = st.text_input(
-                            "Alasan pembatalan (opsional)", key=f"alasan_riwayat_{idx}"
+                            "Alasan pembatalan (wajib)", key=f"alasan_riwayat_{idx}"
                         )
                         konfirmasi = st.checkbox(
                             "Saya yakin ingin membatalkan nota ini",
@@ -1304,18 +1314,16 @@ def halaman_pelanggan() -> None:
                         if st.button("🗑️ Batalkan Nota", type="primary", key=f"btn_batal_{idx}"):
                             if not konfirmasi:
                                 st.error("Centang kotak konfirmasi terlebih dahulu.")
+                            elif not alasan.strip():
+                                st.error("Masukkan alasan pembatalan.")
                             else:
                                 try:
-                                    database.hapus_nota(kode_batal)
-                                    audit(
-                                        st.session_state.get("user"), "BATAL", "TRANSAKSI",
-                                        id_referensi=kode_batal,
-                                        detail=f"pelanggan={peta_pel_riwayat[idx]}; "
-                                               f"alasan={alasan.strip() or '-'}",
+                                    database.batalkan_transaksi(
+                                        kode_batal, alasan, st.session_state.get("user")
                                     )
                                     flash(f"✅ Nota **{kode_batal}** berhasil dibatalkan.")
                                     st.rerun()
-                                except Exception as e:
+                                except (ValueError, PermissionError, sqlite3.Error) as e:
                                     audit(
                                         st.session_state.get("user"), "GAGAL_BATAL",
                                         "TRANSAKSI", id_referensi=kode_batal,
@@ -1675,6 +1683,12 @@ def tampilkan_nota(kode_nota: str) -> None:
         """,
         unsafe_allow_html=True,
     )
+    if info["status"] == "dibatalkan":
+        st.error(
+            f"NOTA DIBATALKAN oleh {info['nama_pembatal'] or 'akun yang tidak diketahui'} "
+            f"pada {info['dibatalkan_pada'] or 'waktu tidak tercatat'}. "
+            f"Alasan: {info['alasan_batal']}"
+        )
 
 
 def halaman_kasir() -> None:
@@ -2027,10 +2041,18 @@ def halaman_kasir() -> None:
                     "total": "Total",
                     "total_berat": "Total Qty",
                     "jumlah_item": "Item",
+                    "status": "Status",
+                    "alasan_batal": "Alasan Pembatalan",
+                    "nama_pembatal": "Dibatalkan Oleh",
+                    "dibatalkan_pada": "Dibatalkan Pada",
                 }
             )
             df["Total"] = df["Total"].apply(rupiah)
-            kolom = ["ID", "Kode Nota", "Tanggal", "Pelanggan", "No. HP", "Kasir", "Item", "Total Qty", "Total"]
+            kolom = [
+                "ID", "Kode Nota", "Tanggal", "Pelanggan", "No. HP", "Kasir",
+                "Item", "Total Qty", "Total", "Status", "Dibatalkan Oleh",
+                "Dibatalkan Pada", "Alasan Pembatalan",
+            ]
             st.dataframe(df[kolom], hide_index=True, width="stretch")
             pilihan = st.selectbox(
                 "Lihat rincian nota",
@@ -2042,14 +2064,14 @@ def halaman_kasir() -> None:
             # --- Pembatalan nota: kewenangan Manager saja ---
             if boleh(peran_sekarang(), "batalkan_nota"):
                 info_pilihan = next((n for n in nota if n["kode_nota"] == pilihan), None)
-                if info_pilihan:
+                if info_pilihan and info_pilihan["status"] == "aktif":
                     with st.expander("🚫 Batalkan nota ini"):
                         st.warning(
-                            f"Nota **{pilihan}** akan dihapus beserta seluruh rinciannya. "
-                            "Aksi ini tercatat di jejak audit dan tidak bisa dibatalkan."
+                            f"Nota **{pilihan}** akan ditandai dibatalkan. "
+                            "Nota dan rinciannya tetap tersimpan untuk audit."
                         )
                         alasan = st.text_input(
-                            "Alasan pembatalan (opsional)", key=f"alasan_batal_{pilihan}"
+                            "Alasan pembatalan (wajib)", key=f"alasan_batal_{pilihan}"
                         )
                         konfirmasi = st.checkbox(
                             "Saya yakin ingin membatalkan nota ini",
@@ -2058,15 +2080,16 @@ def halaman_kasir() -> None:
                         if st.button("🗑️ Batalkan Nota", type="primary"):
                             if not konfirmasi:
                                 st.error("Centang kotak konfirmasi terlebih dahulu.")
+                            elif not alasan.strip():
+                                st.error("Masukkan alasan pembatalan.")
                             else:
                                 try:
-                                    database.hapus_nota(pilihan)
-                                    audit(user, "BATAL", "TRANSAKSI",
-                                          id_referensi=pilihan,
-                                          detail=f"pelanggan={info_pilihan['nama_pelanggan']}; alasan={alasan.strip() or '-'}")
+                                    database.batalkan_transaksi(
+                                        pilihan, alasan, user
+                                    )
                                     flash(f"✅ Nota **{pilihan}** berhasil dibatalkan.")
                                     st.rerun()
-                                except Exception as e:
+                                except (ValueError, PermissionError, sqlite3.Error) as e:
                                     audit(user, "GAGAL_BATAL", "TRANSAKSI",
                                           id_referensi=pilihan, detail=f"alasan={e}")
                                     st.error(f"❌ Gagal membatalkan nota: {e}")
@@ -2098,6 +2121,7 @@ def _nota_teks(kode_nota: str) -> str:
         f"Tanggal     : {info['tanggal']}",
         f"Pelanggan   : {info['nama_pelanggan']} ({info['no_hp']})",
         f"Kasir       : {info['nama_kasir']} (@{info['username_kasir']})",
+        f"Status      : {info['status']}",
         f"Alamat      : {info['alamat']}",
         garis,
         f"{'Kategori':<12}{'Layanan':<22}{'Qty':>8}{'Subtotal':>14}",
@@ -2114,7 +2138,40 @@ def _nota_teks(kode_nota: str) -> str:
         garis,
         "Terima kasih sudah laundry di Ultra Laundry!",
     ]
+    if info["status"] == "dibatalkan":
+        isi.insert(9, f"Dibatalkan : {info['nama_pembatal'] or '-'} pada {info['dibatalkan_pada'] or '-'}")
+        isi.insert(10, f"Alasan     : {info['alasan_batal']}")
     return "\n".join(isi)
+
+
+def tampilkan_perbandingan_periode(
+    mulai: date, sampai: date, terpilih: dict
+) -> None:
+    """Tampilkan perbandingan omzet dengan periode kalender sebelumnya."""
+    pembanding_mulai, pembanding_sampai = laporan.rentang_pembanding(
+        mulai.isoformat(), sampai.isoformat()
+    )
+    sebelumnya = laporan.omzet_rentang(pembanding_mulai, pembanding_sampai)
+    st.caption(
+        f"Pembanding setara: {date.fromisoformat(pembanding_mulai).strftime('%d %b %Y')} "
+        f"– {date.fromisoformat(pembanding_sampai).strftime('%d %b %Y')}."
+    )
+    perubahan = terpilih["total_pendapatan"] - sebelumnya["total_pendapatan"]
+    if sebelumnya["total_pendapatan"] == 0:
+        st.info(
+            "Omzet pada periode pembanding adalah Rp0; perubahan nominal ditampilkan, "
+            "tetapi persentase tidak dihitung karena pembaginya nol."
+        )
+        st.metric("Perubahan Omzet", rupiah(perubahan), border=True)
+        return
+
+    persentase = perubahan / sebelumnya["total_pendapatan"] * 100
+    st.metric(
+        "Perubahan Omzet vs Pembanding",
+        rupiah(perubahan),
+        delta=f"{persentase:+.1f}%",
+        border=True,
+    )
 
 
 # ------------------------------------------------------------------ LAPORAN
@@ -2180,6 +2237,7 @@ def halaman_laporan() -> None:
     m2.metric("🧾 Jumlah Nota", f"{ringkas['jumlah_transaksi']:,}".replace(",", "."), border=True)
     m3.metric("⚖️ Total Qty", f"{ringkas['total_berat']:g}", border=True)
     m4.metric("📊 Rata-rata / Nota", rupiah(ringkas["rata_rata_nota"]), border=True)
+    tampilkan_perbandingan_periode(mulai, sampai, ringkas)
 
     st.markdown("")
     g1, g2 = st.columns([1, 1])
@@ -2217,7 +2275,9 @@ def halaman_laporan() -> None:
     st.markdown("")
     with st.container(border=True):
         st.markdown("**📋 Daftar Transaksi per Periode**")
-        nota = database.daftar_nota(mulai=mulai_str, sampai=sampai_str)
+        nota = database.daftar_nota(
+            mulai=mulai_str, sampai=sampai_str, status="aktif"
+        )
         if nota:
             df = pd.DataFrame(nota).rename(
                 columns={
@@ -2229,11 +2289,18 @@ def halaman_laporan() -> None:
                     "total": "Total",
                     "total_berat": "Qty",
                     "jumlah_item": "Item",
+                    "status": "Status",
+                    "alasan_batal": "Alasan Pembatalan",
+                    "nama_pembatal": "Dibatalkan Oleh",
+                    "dibatalkan_pada": "Dibatalkan Pada",
                 }
             )
             df["Total"] = df["Total"].apply(rupiah)
             st.dataframe(
-                df[["Kode Nota", "Tanggal", "Pelanggan", "No. HP", "Kasir", "Item", "Qty", "Total"]],
+                df[[
+                    "Kode Nota", "Tanggal", "Pelanggan", "No. HP", "Kasir",
+                    "Item", "Qty", "Total", "Status",
+                ]],
                 hide_index=True,
                 width="stretch",
             )
@@ -2684,7 +2751,13 @@ def halaman_panduan_akses() -> None:
 
 
 def main() -> None:
-    database.inisialisasi()
+    db_baru = not database.PATH_DB.exists() or database.PATH_DB.stat().st_size == 0
+    if db_baru:
+        import seed_simulasi
+
+        seed_simulasi.siapkan_database_baru(database.PATH_DB)
+    else:
+        database.inisialisasi()
     if "user" not in st.session_state:
         halaman_login()
         return

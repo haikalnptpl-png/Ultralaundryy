@@ -24,13 +24,14 @@ Contoh:
     python seed_simulasi.py --db salinan_laundry.db
 
 Catatan: skrip menulis langsung ke tabel transaksi/detail_transaksi dan tidak
-membuat entri ``audit_log``. Ini disengaja agar jejak audit tetap hanya berisi
-aksi pengguna melalui antarmuka.
+membuat entri ``audit_log`` untuk nota aktif. Nota simulasi yang dibatalkan
+melewati jalur pembatalan normal agar status dan jejak audit ikut terisi.
 """
 
 from __future__ import annotations
 
 import argparse
+import os
 import random
 import sqlite3
 from datetime import date, timedelta
@@ -201,6 +202,11 @@ def hapus_data_simulasi(path: Path, dry_run: bool) -> None:
         nota = conn.execute(
             "DELETE FROM transaksi WHERE kode_nota LIKE ?", (f"{PREFIX_NOTA}%",)
         ).rowcount
+        audit = conn.execute(
+            """DELETE FROM audit_log
+                WHERE entitas = 'TRANSAKSI' AND id_referensi LIKE ?""",
+            (f"{PREFIX_NOTA}%",),
+        ).rowcount
         pel = conn.execute(
             """DELETE FROM pelanggan
                 WHERE nama_pelanggan LIKE ?
@@ -208,7 +214,10 @@ def hapus_data_simulasi(path: Path, dry_run: bool) -> None:
                                    WHERE t.id_pelanggan = pelanggan.id_pelanggan)""",
             (f"{PREFIX_NAMA}%",),
         ).rowcount
-    print(f"Dihapus: {nota} nota simulasi dan {pel} pelanggan simulasi.")
+    print(
+        f"Dihapus: {nota} nota simulasi, {audit} audit nota simulasi, "
+        f"dan {pel} pelanggan simulasi."
+    )
     print("Data nyata tidak disentuh.")
 
 
@@ -265,6 +274,7 @@ def isi_data(path: Path, hari: int, jumlah_pelanggan: int, seed: int) -> None:
     dibuat = 0
     dilewati = 0
     omzet = 0
+    dibatalkan = 0
     conn_baca = sqlite3.connect(database.PATH_DB)
     conn_baca.row_factory = sqlite3.Row
     try:
@@ -284,14 +294,36 @@ def isi_data(path: Path, hari: int, jumlah_pelanggan: int, seed: int) -> None:
             dibuat += 1
             omzet += sum(i["berat"] * i["tarif"] for i in nota["items"])
 
+        manager = next(
+            (database.akun_ber_id(a["id_user"]) for a in database.daftar_akun()
+             if a["role"] == "manager" and a["aktif"]),
+            None,
+        )
+        if manager is None:
+            raise RuntimeError("Tidak tersedia akun Manager aktif untuk seed pembatalan.")
+        for indeks, nota in enumerate(rencana):
+            if indeks % 17:
+                continue
+            info = database.info_nota(nota["kode"])
+            if info and info["status"] == "aktif":
+                database.batalkan_transaksi(
+                    nota["kode"], "Pembatalan nota simulasi untuk pengujian", manager
+                )
+                dibatalkan += 1
+
         batas_14 = (_hari_ini() - timedelta(days=13)).isoformat()
         nota_14 = conn_baca.execute(
             """SELECT COUNT(*) FROM transaksi
-                WHERE kode_nota LIKE ? AND tanggal >= ?""",
+                WHERE kode_nota LIKE ? AND tanggal >= ? AND status = 'aktif'""",
             (f"{PREFIX_NOTA}%", batas_14),
         ).fetchone()[0]
         total_sim = conn_baca.execute(
             "SELECT COUNT(*) FROM transaksi WHERE kode_nota LIKE ?", (f"{PREFIX_NOTA}%",)
+        ).fetchone()[0]
+        total_batal = conn_baca.execute(
+            """SELECT COUNT(*) FROM transaksi
+                WHERE kode_nota LIKE ? AND status = 'dibatalkan'""",
+            (f"{PREFIX_NOTA}%",),
         ).fetchone()[0]
     finally:
         conn_baca.close()
@@ -302,9 +334,37 @@ def isi_data(path: Path, hari: int, jumlah_pelanggan: int, seed: int) -> None:
     print(f"Nota dibuat       : {dibuat}")
     print(f"Nota dilewati     : {dilewati} (sudah ada, tidak diduplikasi)")
     print(f"Omzet nota baru   : Rp{omzet:,.0f}".replace(",", "."))
+    print(f"Nota dibatalkan   : {dibatalkan} baru ({total_batal} total)")
     print(f"Total nota SIM    : {total_sim}")
     print(f"Nota 14 hari akhir: {nota_14}")
     print("Selesai. Jalankan ulang dengan argumen sama untuk memverifikasi idempotensi.")
+
+
+def siapkan_database_baru(
+    path: Path, hari: int = 120, jumlah_pelanggan: int = 8, seed: int = 20260101
+) -> bool:
+    """Bangun database demo lengkap di berkas sementara sebelum memasangnya."""
+    path = path.resolve()
+    if path.exists() and path.stat().st_size > 0:
+        return False
+
+    sementara = path.with_name(f".{path.name}.{os.getpid()}.menyiapkan")
+    sementara.unlink(missing_ok=True)
+    tujuan_awal = database.PATH_DB
+    database.PATH_DB = sementara
+    try:
+        isi_data(sementara, hari, jumlah_pelanggan, seed)
+    except BaseException:
+        sementara.unlink(missing_ok=True)
+        raise
+    finally:
+        database.PATH_DB = tujuan_awal
+
+    if path.exists() and path.stat().st_size > 0:
+        sementara.unlink(missing_ok=True)
+        return False
+    os.replace(sementara, path)
+    return True
 
 
 # ------------------------------------------------------------------ CLI

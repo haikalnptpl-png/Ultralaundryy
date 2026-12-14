@@ -64,7 +64,7 @@ Pemeriksaan hak akses dilakukan di fungsi backend (`butuh()`), bukan hanya denga
 
 ![ERD Ultra Laundry](docs/erd/erd-ultra-laundry.png)
 
-Satu ERD untuk seluruh sistem, disusun dari `SKEMA` di `database.py` dan diverifikasi terhadap `laundry.db`: **7 tabel, 6 foreign key, tanpa relasi tambahan**. Sumber gambar: [`docs/erd/erd-ultra-laundry.png`](docs/erd/erd-ultra-laundry.png); berkas draw.io: [`docs/erd/erd-ultra-laundry.drawio`](docs/erd/erd-ultra-laundry.drawio). Kamus data lengkap ada di [docs/01_erd_dan_kamus_data.md](docs/01_erd_dan_kamus_data.md).
+Satu ERD untuk seluruh sistem, disusun dari `SKEMA` di `database.py` dan diverifikasi terhadap `laundry.db`: **7 tabel, 7 foreign key, tanpa relasi tambahan**. Sumber gambar: [`docs/erd/erd-ultra-laundry.png`](docs/erd/erd-ultra-laundry.png); berkas draw.io: [`docs/erd/erd-ultra-laundry.drawio`](docs/erd/erd-ultra-laundry.drawio). Kamus data lengkap ada di [docs/01_erd_dan_kamus_data.md](docs/01_erd_dan_kamus_data.md).
 
 | Induk | Anak | Foreign key | Kardinalitas | ON DELETE |
 | --- | --- | --- | --- | --- |
@@ -86,8 +86,8 @@ keamanan.py               Hash sandi PBKDF2, matriks IZIN, menu, dan penjaga but
 laporan.py                Query KPI, omzet, dan laporan per periode
 database.py               Skema SQLite, CRUD, transaksi, akun, dan audit
 seed_simulasi.py          Pengisi data simulasi multi-periode (idempoten)
-test_app.py               Pengujian lapisan data (25 tes)
-tests/                    Pengujian RBAC dan laporan (120 + 19 tes)
+test_app.py               Pengujian lapisan data (26 tes)
+tests/                    Pengujian RBAC, laporan, dan seed (120 + 25 + 1 tes)
 jalankan.bat              Launcher Windows untuk demo lokal
 requirements.txt          Paket aplikasi + pytest
 laundry.db                Database demo yang ter-commit
@@ -105,7 +105,7 @@ Berkas pengembangan lama (`migrasi_skema.py`, `patch_*.py`, `tes_input_baru.py`,
 
 ## Menjalankan di komputer sendiri
 
-Kebutuhan: **Python 3.14.7** dan **Streamlit 1.66.1** (dipasang lewat `requirements.txt`). Perintah di bawah untuk PowerShell di Windows; jalankan dari folder yang memuat `app.py`.
+Kebutuhan: **Python 3.12** dan **Streamlit 1.66.1** (dipasang lewat `requirements.txt`). Perintah di bawah untuk PowerShell di Windows; jalankan dari folder yang memuat `app.py`.
 
 ### 1. Buat lingkungan dan pasang paket
 
@@ -128,13 +128,11 @@ Alternatif cepat: klik dua kali `jalankan.bat`. Launcher memakai `.venv` bila ad
 python -m pytest -q
 ```
 
-Hasil verifikasi terakhir 14 Desember 2026: **164 passed, 1 warning** (164 test). Panduan Akses juga memeriksa izin Owner di sisi server; pengujian memastikan Manager dan Kasir ditolak bila memanggil halamannya langsung.
-
 Tes memakai database sementara, sehingga `laundry.db` tidak tersentuh.
 
 ### 3. Mulai dari database kosong
 
-Hapus `laundry.db`, lalu jalankan aplikasi. `database.inisialisasi()` membuat ulang skema dan data awal secara otomatis: **5 pelanggan, 5 kategori, 15 layanan, 4 nota, omzet Rp117.000**.
+Jika `laundry.db` belum ada, aplikasi membuat database simulasi lengkap selama 120 hari secara atomik saat pertama dijalankan. Untuk memeriksa skema kosong yang diinisialisasi oleh lapisan database, gunakan tes pada database sementara; data demo lokal tidak tersentuh.
 
 ```powershell
 Remove-Item laundry.db -ErrorAction SilentlyContinue
@@ -164,8 +162,9 @@ python seed_simulasi.py --db salinan_laundry.db
 
 - Kode nota simulasi berformat `SIM-YYYYMMDD-NNN`, sehingga eksekusi ulang **melewati nota yang sudah ada** dan tidak membuat duplikat.
 - Pelanggan simulasi ditandai `[SIM]` dengan nomor HP khusus `0899...`.
-- `--hapus` hanya menghapus nota `SIM-` dan pelanggan `[SIM]` yang tidak lagi memiliki nota; data nyata tidak disentuh.
-- Skrip menulis langsung ke tabel transaksi/detail dan **tidak** membuat entri `audit_log`, karena pembuatan nota lewat skrip bukan aksi pengguna di UI.
+- Beberapa nota simulasi ditandai batal melalui fungsi pembatalan normal sehingga status, alasan, waktu, pelaku, dan audit tercatat.
+- `--hapus` hanya menghapus nota `SIM-`, jejak audit untuk nota itu, dan pelanggan `[SIM]` yang tidak lagi memiliki nota; data lain tidak disentuh.
+- Nota aktif dibuat langsung sebagai data uji; nota simulasi yang dibatalkan memakai transaksi Manager agar jalur audit tetap konsisten.
 
 ### 5. Jalankan aplikasi
 
@@ -179,8 +178,8 @@ Aplikasi terbuka di **http://localhost:8501**.
 
 Aplikasi di-deploy ke Streamlit Community Cloud dari repositori ini dengan berkas utama `app.py`. Database demo `laundry.db` ikut ter-commit agar penguji dapat langsung masuk tanpa menyiapkan data.
 
-- `laundry.db` berisi **6 nota contoh bertanggal 12–19 Oktober 2026** dengan omzet **Rp167.500**, 7 pelanggan, dan 15 layanan aktif.
-- Pada Beranda, preset **30 Hari** akan menampilkan Rp0 karena hari demo sudah di Desember 2026. Klik **Semua Data** agar seluruh nota dan grafik tampil. Untuk data 30 hari yang penuh, jalankan `python seed_simulasi.py` pada salinan lokal.
+- `laundry.db` berisi data simulasi lintas beberapa bulan, nota aktif dan dibatalkan, serta alasan dan jejak pembatalan untuk demonstrasi. Jika file database tidak tersedia saat aplikasi mulai, data contoh 120 hari dibuat otomatis di berkas sementara lalu dipasang setelah selesai.
+- Grafik, kartu KPI periode, dan ekspor laporan hanya menghitung nota aktif. Kartu kondisi sekarang tidak mengikuti filter tanggal; pembanding periode ditampilkan dengan rentang setara dan persentase tidak dihitung jika omzet pembanding nol.
 - Streamlit Cloud tidak menyimpan perubahan berkas secara permanen. Setelah aplikasi di-reboot atau tidur, `laundry.db` dapat kembali ke versi repositori, sehingga transaksi yang dicoba penguji lewat UI bisa hilang. Ini sesuai untuk aplikasi demo.
 - Bila halaman demo menampilkan error setelah pembaruan, buka **Manage app → Reboot app** di dashboard Streamlit Cloud agar kode dan DB terbaru ikut ter-deploy.
 
@@ -197,4 +196,4 @@ Aplikasi di-deploy ke Streamlit Community Cloud dari repositori ini dengan berka
 - **Streamlit** untuk antarmuka, **SQLite** untuk basis data, **pandas** untuk tabel, **Pillow** untuk memproses gambar.
 - **pytest** dan `streamlit.testing.v1.AppTest` untuk pengujian otomatis.
 - **ReportLab** dan **pypdf** dipakai di luar runtime untuk membuat dan memeriksa berkas PDF di `docs/`; keduanya **tidak** termasuk `requirements.txt` aplikasi.
-- **Alat bantu AI (OpenCode)** digunakan untuk menyusun draf dokumentasi, memeriksa konsistensi skema dengan kode, dan membantu menulis pengujian. Seluruh kode, angka, dan status pengujian diverifikasi dengan menjalankan aplikasi, `pytest`, dan query langsung ke SQLite; tidak ada tangkapan layar atau hasil uji yang direkayasa.
+- **Alat bantu AI (OpenCode dan GitHub Copilot)** digunakan untuk membantu draf dokumentasi, penelusuran konsistensi skema, dan pengujian. Seluruh perubahan dan angka yang dilaporkan tetap diverifikasi dengan kode, tes, dan query SQLite; data yang dipakai adalah simulasi.

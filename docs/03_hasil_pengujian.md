@@ -8,11 +8,11 @@ Dokumen ini memuat 18 skenario black-box, bukti yang diperiksa per skenario, kel
 | --- | --- |
 | Tanggal uji | 14 Desember 2026 |
 | Lingkungan | Linux, Python 3.12, Streamlit 1.66.1, pandas, Pillow, pytest + `streamlit.testing.v1.AppTest` |
-| Data awal | Database uji terpisah; database kosong menghasilkan 4 nota, 5 pelanggan, 15 layanan, omzet Rp117.000. Database demo live berisi 6 nota (Rp167.500). Data simulasi 120 hari dipakai untuk analisis KPI. |
+| Data awal | Database uji terpisah; instalasi bersih membuat data simulasi 120 hari (90 nota: 84 aktif, 6 dibatalkan; 13 pelanggan; 15 layanan). Database demo ter-commit setelah seed: 92 nota (86 aktif, 6 dibatalkan; 15 pelanggan; 15 layanan). |
 | Akun demo | `admin` (Owner), `manager` (Manager), `deyra`/`haikal`/`latifa`/`reva` (Kasir) |
 | Hasil black-box | 18 skenario dijalankan, 18 LULUS |
-| Hasil pytest | 164 passed, 1 warning (48,86 detik pada verifikasi akhir) |
-| Temuan | 2 temuan diperbaiki: hitung nota dengan `COUNT(DISTINCT id_transaksi)` dan penjagaan akses halaman Panduan Akses |
+| Hasil pytest | 172 passed, 1 warning (55,41 detik pada verifikasi akhir) |
+| Perbaikan | Pembatalan nota kini mempertahankan jejak, laporan konsisten mengecualikan nota batal, pembanding periode setara, dan seed demo multi-periode; seluruhnya disertai tes regresi. |
 
 Setiap skenario dijalankan pada database uji terpisah agar data demo tidak berubah. Hasil yang diharapkan ditulis dari aturan bisnis sebelum pengujian. Hasil aktual berisi pesan yang tampil dan nilai yang dibaca dari database.
 
@@ -31,7 +31,7 @@ Setiap skenario dijalankan pada database uji terpisah agar data demo tidak berub
 | S09 | Penolakan sisi server | Peran tidak berwenang | Lulus | `test_hak_akses.py` |
 | S10 | Catat transaksi | Kasir | Lulus | `database.simpan_transaksi` |
 | S11 | Validasi input | Manager + Kasir | Lulus | AppTest + database |
-| S12 | Pembatalan nota + alasan | Manager | Lulus | AppTest + query audit |
+| S12 | Pembatalan lunak nota + alasan | Manager | Lulus | AppTest + query audit |
 | S13 | Filter periode kosong | Owner | Lulus | `test_laporan.py` |
 | S14 | Kesesuaian angka kartu vs rincian | Owner | Lulus | `test_laporan.py` |
 | S15 | Instalasi bersih folder baru | — | Lulus | Uji folder baru |
@@ -213,8 +213,8 @@ Bukti: AppTest form pelanggan; `database` menolak berat 0.
 | Kondisi awal | Login manager; nota aktif tersedia. |
 | Langkah | Riwayat Transaksi → pilih nota → centang konfirmasi → isi alasan → **Batalkan Nota**. |
 | Input | Alasan "Salah input berat" |
-| Hasil diharapkan | Nota hilang; `audit_log` aksi `BATAL` memuat alasan. |
-| Hasil aktual | Nota hilang; `audit_log` `BATAL=1`; kolom `detail` memuat alasan. |
+| Hasil diharapkan | Nota dan rinciannya tetap tersimpan dengan status dibatalkan; metadata dan `audit_log` aksi `BATAL` memuat pelaku, waktu, dan alasan. Nota batal tidak masuk laporan. |
+| Hasil aktual | Header dan rincian tetap ada; status `dibatalkan`; pembatal, waktu, alasan, dan audit tercatat; laporan mengecualikan nota itu. |
 | Status | **Lulus** |
 
 Bukti: AppTest Manager membatalkan nota + query `audit_log`.
@@ -238,11 +238,11 @@ Bukti: `database.omzet_rentang(2020-01-01, 2020-01-02) = 0`; `tests/test_laporan
 | Bagian | Isi |
 | --- | --- |
 | Peran | Owner |
-| Kondisi awal | Data contoh 4 nota. |
+| Kondisi awal | Data uji dengan 3 nota aktif. |
 | Langkah | Bandingkan kartu omzet semua data dengan jumlah laporan per layanan. |
 | Input | Preset **Semua Data** |
 | Hasil diharapkan | Angka sama. |
-| Hasil aktual | Kartu Rp117.000 = rincian Rp117.000; 4 nota. |
+| Hasil aktual | Kartu Rp50.000 = jumlah rincian per layanan Rp50.000; 3 nota. |
 | Status | **Lulus** |
 
 Bukti: `tests/test_laporan.py`.
@@ -253,10 +253,10 @@ Bukti: `tests/test_laporan.py`.
 | --- | --- |
 | Peran | — |
 | Kondisi awal | Folder kosong tanpa `laundry.db`. |
-| Langkah | Salin `app.py`, `database.py`, `keamanan.py`, dan `laporan.py`, lalu jalankan `inisialisasi()`. |
+| Langkah | Salin berkas runtime dan `seed_simulasi.py` ke folder baru, lalu jalankan aplikasi agar seed atomik membuat database demo. |
 | Input | Folder baru |
 | Hasil diharapkan | DB otomatis dibuat; data awal lengkap. |
-| Hasil aktual | 4 nota, 5 pelanggan, 15 layanan, omzet Rp117.000; file DB ada. |
+| Hasil aktual | Database simulasi 120 hari dibuat atomik; 90 nota (84 aktif, 6 dibatalkan), 13 pelanggan, 15 layanan, omzet aktif Rp3.680.000; integritas SQLite dan foreign key bersih. |
 | Status | **Lulus** |
 
 Bukti: uji folder baru tanpa DB.
@@ -284,7 +284,7 @@ Bukti: pemeriksaan live 13 Desember 2026; Gambar S01.
 | Langkah | Jalankan `python -m pytest -q`. |
 | Input | — |
 | Hasil diharapkan | Seluruh test lulus. |
-| Hasil aktual | 164 passed, 1 warning; 48,86 detik (verifikasi 14 Desember 2026). |
+| Hasil aktual | 172 passed, 1 warning; 55,41 detik (verifikasi 14 Desember 2026). |
 | Status | **Lulus** |
 
 Bukti: keluaran pytest di bagian 4.
@@ -314,12 +314,12 @@ python -m pytest -q
 Keluaran ringkas:
 
 ```text
-164 passed, 1 warning in 48.86s
+172 passed, 1 warning in 55.41s
 ```
 
-Cakupan: autentikasi dan hash sandi, CRUD pelanggan/kategori/layanan, transaksi dan detail, pembatalan, audit, laporan per periode, konsistensi ringkasan, matriks `IZIN`, menu per peran, `butuh()`, penolakan lintas peran, serta sidebar nyata lewat AppTest.
+Cakupan: autentikasi dan hash sandi, CRUD pelanggan/kategori/layanan, transaksi dan detail, pembatalan lunak dan audit, laporan per periode dan pembanding setara, konsistensi ringkasan, seed multi-periode/idempotensi, matriks `IZIN`, menu per peran, `butuh()`, penolakan lintas peran, serta sidebar nyata lewat AppTest.
 
-> Sebelum perbaikan penjagaan Panduan Akses, suite menghasilkan 162 passed dan 2 xfailed. Setelah fungsi halaman memanggil `butuh('dasbor_owner')` dan dua kasus regresi diaktifkan, seluruh **164 test lulus**.
+> Suite saat verifikasi akhir menghasilkan **172 passed**. Satu warning berasal dari pandas yang dipakai internal oleh Streamlit.
 
 ## 5. Bukti tampilan
 
@@ -338,4 +338,4 @@ Cakupan: autentikasi dan hash sandi, CRUD pelanggan/kategori/layanan, transaksi 
 - **Database demo lama.** `laundry.db` yang ter-commit berasal dari versi skema lebih awal: beberapa CHECK baru dan `transaksi.id_user NOT NULL` baru berlaku pada database yang dibuat ulang. `inisialisasi()` mengisi NULL dengan akun owner sehingga data lama tetap aman.
 - **Streamlit Cloud.** File SQLite dapat kembali ke versi repositori saat aplikasi di-reboot. Untuk demo, data yang baru dimasukkan lewat UI bisa hilang setelah reboot; ini batasan platform, bukan bug aplikasi.
 - **Peringatan pytest.** Satu peringatan berasal dari pandas di dalam Streamlit (`DataFrame.reset_index(inplace=True)`), bukan dari kode proyek.
-- **Angka simulasi.** Angka KPI di docs/02 berasal dari salinan database simulasi, bukan dari database demo yang ter-commit. Database demo berisi 6 nota bertanggal 12–19 Oktober 2026; preset **30 Hari** pada Beranda menampilkan Rp0 karena hari uji 13 Desember 2026. Klik **Semua Data** untuk melihat seluruh nota.
+- **Angka simulasi.** Angka KPI di docs/02 dihitung dari database demo ter-commit pada 14 Desember 2026 dan hanya mencakup nota aktif. Database berisi 92 nota (86 aktif, 6 dibatalkan); semua angka dan pembanding menggunakan rentang tanggal inklusif.

@@ -52,49 +52,51 @@ Pembagian peran mengikuti tiga prinsip: **least privilege** (hanya izin yang per
 | **Kapan** | Preset 7 hari, 30 hari, bulan ini, dan semua data, ditambah rentang tanggal kustom. Batas rentang inklusif di kedua ujung. Laporan memakai filter periode yang sama. | Tombol preset dan date input di Beranda/Laporan. |
 | **Lalu apa** | Angka dipakai untuk keputusan operasional: jadwal staf, stok bahan, prioritas layanan, target omzet, dan program pelanggan. Contoh lengkap ada di bagian 7. | Bagian "Contoh keputusan" dokumen ini. |
 
-Dasbor yang baik tidak berhenti pada "berapa". Setiap kartu harus menjawab siapa pembacanya, apa yang diukur, periode apa yang dibandingkan, dan tindakan apa yang menyusul. Karena itu Beranda dan Laporan memakai definisi angka yang sama: omzet = Σ(berat × harga_satuan) dari `detail_transaksi`, tanpa kolom total tersimpan.
+Dasbor yang baik tidak berhenti pada "berapa". Setiap kartu harus menjawab siapa pembacanya, apa yang diukur, periode apa yang dibandingkan, dan tindakan apa yang menyusul. Karena itu Beranda dan Laporan memakai definisi angka yang sama: omzet = Σ(berat × harga_satuan) dari `detail_transaksi` untuk nota berstatus `aktif`, tanpa kolom total tersimpan.
+
+Kartu **Periode Terpilih** (omzet, jumlah nota, qty, dan rata-rata per nota) berubah mengikuti filter tanggal. Kartu **Kondisi Saat Ini** seperti jumlah pelanggan dan layanan aktif tidak mengikuti filter tanggal. Pembanding otomatis memakai bulan sebelumnya untuk periode bulanan, serta rentang dengan jumlah hari yang sama untuk rentang kustom. Jika omzet periode pembanding nol, aplikasi menampilkan perubahan nominal dan tidak menghitung persentase.
 
 ## 5. KPI periode versus KPI kondisi saat ini
 
-Angka di bawah berasal dari salinan `laundry.db` yang diisi `seed_simulasi.py --hari 120 --pelanggan 12` (simulasi berakhir 13 Desember 2026). Ini **data simulasi**, bukan data usaha nyata, dan dipakai agar dosen dapat mereproduksi angka yang sama.
+Angka di bawah berasal dari `laundry.db` demo setelah `seed_simulasi.py` dijalankan pada 14 Desember 2026. Data mencakup nota demo lama dan seed 120 hari, seluruhnya **data simulasi**, bukan data usaha nyata.
 
-| KPI | Definisi | Periode 30 hari (14 Nov–13 Des 2026) | Kondisi saat ini (semua data 17 Agu–13 Des 2026) | Satuan |
+| KPI | Definisi | Periode 30 hari (15 Nov–14 Des 2026) | Kondisi saat ini (semua data aktif 20 Agu–14 Des 2026) | Satuan |
 | --- | --- | ---: | ---: | --- |
-| Total omzet | Σ(berat × harga_satuan) baris nota | Rp1.872.000 | Rp4.050.000 | Rupiah |
-| Jumlah nota | COUNT(DISTINCT id_transaksi) | 41 | 92 | nota |
-| Total qty dicuci | Σ berat baris nota | 197 | 442 | kg/pcs |
-| Rata-rata per nota | omzet ÷ jumlah nota | Rp45.659 | Rp44.022 | Rupiah |
-| Omzet hari ini | omzet bertanggal 13 Des 2026 | Rp165.500 | Rp165.500 | Rupiah |
-| Nota hari ini | nota bertanggal 13 Des 2026 | 3 | 3 | nota |
-| Pelanggan terdaftar | COUNT(pelanggan) | 19 | 19 | pelanggan |
+| Total omzet | Σ(berat × harga_satuan) baris nota | Rp1.764.500 | Rp3.730.500 | Rupiah |
+| Jumlah nota | COUNT(DISTINCT id_transaksi) | 38 | 86 | nota |
+| Total qty dicuci | Σ berat baris nota | 189,5 | 411,5 | kg/pcs |
+| Rata-rata per nota | omzet ÷ jumlah nota | Rp46.434 | Rp43.378 | Rupiah |
+| Omzet hari ini | omzet bertanggal 14 Des 2026 | Rp147.500 | Rp147.500 | Rupiah |
+| Nota hari ini | nota bertanggal 14 Des 2026 | 2 | 2 | nota |
+| Pelanggan terdaftar | COUNT(pelanggan) | 15 | 15 | pelanggan |
 | Layanan aktif | layanan dengan `aktif = 1` | 15 | 15 | layanan |
 | Kategori | COUNT(kategori) | 5 | 5 | kategori |
 
 ## 6. Definisi pembanding setara
 
-- **Panjang periode sama.** 30 hari dibandingkan dengan 30 hari sebelumnya (15 Okt–13 Nov 2026), bukan dengan bulan berjalan yang baru 13 hari.
-- **Batas inklusif dan tidak tumpang tindih.** 14 Nov–13 Des dan 15 Okt–13 Nov; tidak ada tanggal yang dihitung dua kali.
-- **Definisi metrik sama.** Omzet selalu Σ(berat × harga_satuan); nota yang dibatalkan sudah dihapus sehingga tidak ikut terhitung pada kedua periode.
+- **Panjang periode sama.** 15 Nov–14 Des dibandingkan dengan 30 hari sebelumnya (16 Okt–14 Nov 2026), bukan dengan bulan berjalan yang baru 14 hari.
+- **Batas inklusif dan tidak tumpang tindih.** 15 Nov–14 Des dan 16 Okt–14 Nov; tidak ada tanggal yang dihitung dua kali.
+- **Definisi metrik sama.** Omzet selalu Σ(berat × harga_satuan) dari nota berstatus aktif; nota batal tetap ada untuk audit tetapi tidak dihitung pada kedua periode.
 - **Populasi sama.** Semua kategori, layanan, dan pelanggan ikut dihitung; tidak ada filter kategori yang hanya diterapkan pada salah satu periode.
 - **Bukan perbandingan data sintetis dengan data nyata.** Kedua periode berasal dari dataset simulasi yang sama.
 
 | Pembanding 30 hari | Omzet | Nota | Qty | Rata-rata/nota |
 | --- | ---: | ---: | ---: | ---: |
-| 15 Okt–13 Nov 2026 | Rp663.000 | 17 | 74 | Rp39.000 |
-| 14 Nov–13 Des 2026 | Rp1.872.000 | 41 | 197 | Rp45.659 |
-| Perubahan | +Rp1.209.000 (+182%) | +24 (+141%) | +123 (+166%) | +Rp6.659 (+17%) |
+| 16 Okt–14 Nov 2026 | Rp614.000 | 16 | 69 | Rp38.375 |
+| 15 Nov–14 Des 2026 | Rp1.764.500 | 38 | 189,5 | Rp46.434 |
+| Perubahan | +Rp1.150.500 (+187%) | +22 (+138%) | +120,5 (+175%) | +Rp8.059 (+21%) |
 
 ## 7. Contoh keputusan dan tindak lanjut dari angka simulasi
 
 | No | Temuan angka | Interpretasi | Keputusan / tindak lanjut | Penanggung jawab |
 | --- | --- | --- | --- | --- |
-| 1 | Omzet 30 hari Rp1.872.000 vs Rp663.000 periode sebelumnya (+182%). | Permintaan naik kuat, bukan fluktuasi kecil. | Tambah stok deterjen/pewangi dan jadwalkan satu staf tambahan pada akhir pekan; evaluasi ulang setelah 30 hari. | Owner + Manager |
-| 2 | Boneka Rp466.000 (14 nota) dan Sprei Rp409.000 (17 nota) = 46,7% omzet 30 hari. | Dua kategori ini menopang hampir separuh omzet. | Prioritaskan slot Express untuk Boneka/Sprei, siapkan kemasan khusus, dan buat paket bundling Boneka + Sprei. | Manager |
-| 3 | Cuci Sprei Express Rp275.000 dari 10 nota menjadi layanan tertinggi. | Layanan cepat diminati dan memberi nilai per nota tinggi. | Jaga kapasitas mesin Express; tawarkan upsell dari Reguler ke Express saat pelanggan menyerahkan cucian. | Kasir |
-| 4 | Rata-rata per nota naik Rp39.000 → Rp45.659 (+17%). | Nilai transaksi membaik, bukan hanya jumlah nota. | Targetkan rata-rata Rp50.000 bulan depan; dorong minimal 2 jenis cucian per nota. | Owner |
-| 5 | Karpet Rp292.000 dari 18 nota (rata-rata Rp16.222/nota, terendah). | Sering dicuci tetapi nilai per nota kecil. | Tinjau tarif Karpet dan buat promo minimal berat; fokuskan promosi pada kategori bernilai lebih tinggi. | Manager |
-| 6 | Pelanggan teratas [SIM] Pelanggan 08: Rp656.000 dari 25 nota. | Ada pelanggan loyal berulang. | Buat program loyalitas sederhana (mis. potongan setelah 10 nota) dan catat preferensi layanannya. | Manager |
+| 1 | Omzet 30 hari Rp1.764.500 vs Rp614.000 periode sebelumnya (+187%). | Permintaan naik kuat, bukan fluktuasi kecil. | Tambah stok deterjen/pewangi dan jadwalkan satu staf tambahan pada akhir pekan; evaluasi ulang setelah 30 hari. | Owner + Manager |
+| 2 | Boneka Rp470.000 dan Pakaian Rp375.500 = 47,9% omzet 30 hari. | Dua kategori ini menopang hampir separuh omzet. | Prioritaskan slot Express untuk Boneka/Pakaian, siapkan kemasan khusus, dan uji paket bundling. | Manager |
+| 3 | Cuci Komplit Express Rp250.000 dari 7 nota menjadi layanan beromzet tertinggi. | Layanan cepat diminati dan memberi nilai per nota tinggi. | Jaga kapasitas mesin Express; tawarkan upsell dari Reguler ke Express saat pelanggan menyerahkan cucian. | Kasir |
+| 4 | Rata-rata per nota naik Rp38.375 → Rp46.434 (+21%). | Nilai transaksi membaik, bukan hanya jumlah nota. | Targetkan rata-rata Rp50.000 bulan depan; dorong minimal 2 jenis cucian per nota. | Owner |
+| 5 | Pendapatan kategori Karpet Rp307.000 dari 12 nota. | Kategori ini tetap memiliki permintaan, namun belum menyamai Boneka atau Pakaian. | Tinjau tarif dan paket layanan Karpet menggunakan margin aktual sebelum mengubah harga. | Manager |
+| 6 | Pelanggan [SIM] Pelanggan 01: Rp364.000 dari 8 nota pada periode 30 hari. | Ada pelanggan loyal berulang. | Uji program loyalitas sederhana dan catat preferensi layanannya. | Manager |
 
 ## 8. Catatan kejujuran data
 
-Angka pada dokumen ini dihasilkan dari **salinan database simulasi**, bukan dari database demo yang ter-commit. Database demo berisi 6 nota contoh bertanggal 12–19 Oktober 2026 senilai Rp167.500; database kosong yang baru diinisialisasi berisi 4 nota senilai Rp117.000. Untuk mereproduksi angka simulasi: `python seed_simulasi.py --dry-run` lalu `python seed_simulasi.py`. Skrip bersifat idempoten (kode `SIM-YYYYMMDD-NNN`), sehingga dijalankan berulang tidak membuat duplikat.
+Angka pada tabel KPI diperbarui dari database demo simulasi yang di-commit dan dihitung hanya dari nota aktif. Untuk membuat ulang data lintas 120 hari: `python seed_simulasi.py --dry-run` lalu `python seed_simulasi.py`. Skrip idempoten memakai kode `SIM-YYYYMMDD-NNN`, mempertahankan nota batal beserta alasan, dan tidak menggandakan nota maupun audit. Tanggal relatif dan angka berubah bila seed dijalankan pada hari lain.

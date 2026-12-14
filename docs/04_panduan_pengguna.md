@@ -40,7 +40,7 @@ Tidak ada pendaftaran akun publik. Akun baru hanya dibuat Manager melalui menu *
 
 Owner membuka **Beranda** untuk melihat kartu KPI dan grafik. Gunakan tombol **7 Hari**, **30 Hari**, **Bulan Ini**, atau **Semua Data**, lalu sesuaikan rentang tanggal bila perlu. Semua angka dihitung ulang dari rincian nota.
 
-> **Catatan demo.** Data contoh bertanggal **12–19 Oktober 2026**, sedangkan hari ini 13 Desember 2026, sehingga preset **30 Hari** menampilkan Rp0. Klik **Semua Data** untuk memperlihatkan seluruh 6 nota contoh (omzet Rp167.500). Untuk data 30 hari yang penuh, jalankan `python seed_simulasi.py` pada salinan lokal.
+> **Catatan demo.** Database demo memuat transaksi simulasi lintas beberapa bulan, termasuk nota berstatus batal. Laporan dan grafik hanya menghitung nota aktif; gunakan **Semua Data** untuk rentang keseluruhan atau jalankan `python seed_simulasi.py` untuk memperbarui simulasi.
 
 ### 3.1 Beranda
 
@@ -91,7 +91,7 @@ Menu **Data Pelanggan** memiliki lima tab: **Daftar**, **Tambah**, **Ubah**, **H
 1. Buka **Data Pelanggan → Riwayat Transaksi**.
 2. Pilih pelanggan, lalu pilih nota pada panel **Batalkan / koreksi nota**.
 3. Centang konfirmasi, isi **Alasan pembatalan**, lalu klik **Batalkan Nota**.
-4. Nota dihapus dari daftar transaksi, tetapi jejak pembatalan (Manager, waktu, alasan) tetap tersimpan di **Jejak Audit**.
+4. Nota berubah menjadi **dibatalkan** tetapi header dan rinciannya tetap tersimpan. Riwayat menampilkan pembuat, pembatal, waktu, dan alasan; **Jejak Audit** juga mencatat aksi tersebut.
 5. Bila perlu, minta Kasir mencatat nota pengganti dengan kode baru.
 
 ### 4.3 Kategori & Layanan
@@ -144,7 +144,7 @@ Setelah tersimpan, nota dapat dicetak (HTML) atau diunduh (TXT); riwayat dapat d
 | Nota wajib memuat minimal satu baris cucian. | Keranjang kosong saat menyimpan. | Tambahkan minimal satu layanan. |
 | Berat harus lebih dari 0. / Jumlah harus lebih dari 0. | Qty tidak valid. | Isi qty lebih dari 0. |
 | Akses ditolak. Peran ... tidak memiliki izin untuk tindakan ini. | Peran tidak berwenang. | Minta peran yang berwenang (lihat docs/02). |
-| Pelanggan yang masih memiliki nota transaksi tidak bisa dihapus. | Dilindungi foreign key `RESTRICT`. | Jangan hapus; nonaktifkan atau biarkan data pelanggan. |
+| Nota yang dibatalkan masih terlihat di riwayat. | Pembatalan adalah soft-cancel; nota dipertahankan untuk jejak audit dan tidak masuk omzet. | Tinjau status, pembatal, waktu, dan alasan pembatalan. |
 | Data sudah ada — kode layanan, nama kategori, atau nomor HP kembar. | Ada nilai `UNIQUE` yang bentrok. | Gunakan kode/nama/nomor HP lain. |
 | Username ... sudah dipakai. | Username akun sudah ada. | Pilih username lain. |
 
@@ -165,5 +165,5 @@ Aplikasi terbuka di `http://localhost:8501` dan membuat `laundry.db` otomatis bi
 
 - **Data hilang setelah reboot Streamlit Cloud?** Itu batasan platform: file SQLite dapat kembali ke versi repositori. Masukkan ulang data demo atau jalankan seed pada salinan lokal.
 - **Lupa sandi?** Manager dapat mereset sandi lewat **Kelola Akun**; akun Owner tidak dapat diubah dari halaman itu.
-- **Ingin mengulang dari database kosong?** Hapus `laundry.db` lalu jalankan ulang aplikasi; data awal dibuat otomatis (4 nota, 5 pelanggan, 15 layanan, omzet Rp117.000).
-- **Dasbor menampilkan Rp0?** Data demo bertanggal 12–19 Oktober 2026; klik **Semua Data** pada Beranda.
+- **Ingin mengulang dari database kosong?** Hapus `laundry.db` lalu jalankan ulang aplikasi; data simulasi lintas 120 hari dibuat otomatis, termasuk beberapa nota batal untuk demonstrasi. Jumlah dan tanggal mengikuti tanggal seed.
+- **Dasbor menampilkan Rp0?** Pastikan rentang tanggal mencakup transaksi simulasi; gunakan preset **Semua Data** pada Beranda.
