@@ -13,8 +13,7 @@ Cakupan:
   * ``butuh()`` menerima peran yang berwenang dan menolak sisanya;
   * setiap halaman terlindungi benar-benar berhenti sebelum merender data
     ketika peran tidak berwenang;
-  * celah yang ditemukan ditandai ``xfail(strict=True)`` agar terlihat jelas
-    dan otomatis menjadi peringatan bila kelak diperbaiki.
+  * Panduan Akses menolak pemanggilan langsung oleh peran non-Owner.
 
 Jalankan dengan:
 
@@ -247,24 +246,15 @@ def test_halaman_memanggil_butuh(nama, tindakan):
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Celah teridentifikasi: halaman_panduan_akses() belum memanggil "
-        "butuh('dasbor_owner'). Halaman ini hanya dijaga menu_untuk() dan "
-        "dispatch main(), sehingga pemanggilan langsung tidak ditolak. "
-        "Halaman hanya berisi teks statis, jadi dampaknya rendah; xfail ini "
-        "akan berubah menjadi XPASS bila penjaga ditambahkan."
-    ),
-)
 @pytest.mark.parametrize("peran", ["manager", "kasir"])
-def test_panduan_akses_belum_menolak_non_owner(monkeypatch, peran):
+def test_panduan_akses_menolak_non_owner(monkeypatch, peran):
     pesan: list[str] = []
     monkeypatch.setattr(app, "peran_sekarang", lambda: peran)
     monkeypatch.setattr(app.st, "error", lambda teks, **_: pesan.append(str(teks)))
 
-    app.halaman_panduan_akses()
+    assert app.halaman_panduan_akses() is None
     assert pesan, "halaman_panduan_akses tidak menampilkan pesan penolakan"
+    assert "Akses ditolak" in pesan[0]
 
 
 # ------------------------------------------------------- uji antarmuka nyata

@@ -6,13 +6,13 @@ Dokumen ini memuat 18 skenario black-box, bukti yang diperiksa per skenario, kel
 
 | Hal | Keterangan |
 | --- | --- |
-| Tanggal uji | 13 Desember 2026 |
-| Lingkungan | Windows 11 (OneDrive), PowerShell, Python 3.14.7, Streamlit 1.66.1, pandas ≥ 2.2, Pillow ≥ 10, pytest ≥ 8 + `streamlit.testing.v1.AppTest` |
+| Tanggal uji | 14 Desember 2026 |
+| Lingkungan | Linux, Python 3.12, Streamlit 1.66.1, pandas, Pillow, pytest + `streamlit.testing.v1.AppTest` |
 | Data awal | Database uji terpisah; database kosong menghasilkan 4 nota, 5 pelanggan, 15 layanan, omzet Rp117.000. Database demo live berisi 6 nota (Rp167.500). Data simulasi 120 hari dipakai untuk analisis KPI. |
 | Akun demo | `admin` (Owner), `manager` (Manager), `deyra`/`haikal`/`latifa`/`reva` (Kasir) |
 | Hasil black-box | 18 skenario dijalankan, 18 LULUS |
-| Hasil pytest | 162 passed, 2 xfailed, 1 warning (136,88 detik pada run dokumen; 155,76 detik pada verifikasi akhir) |
-| Temuan | 2 temuan: 1 diperbaiki (`COUNT(DISTINCT id_transaksi)`), 1 celah dicatat (`xfail(strict=True)`) |
+| Hasil pytest | 164 passed, 1 warning (48,86 detik pada verifikasi akhir) |
+| Temuan | 2 temuan diperbaiki: hitung nota dengan `COUNT(DISTINCT id_transaksi)` dan penjagaan akses halaman Panduan Akses |
 
 Setiap skenario dijalankan pada database uji terpisah agar data demo tidak berubah. Hasil yang diharapkan ditulis dari aturan bisnis sebelum pengujian. Hasil aktual berisi pesan yang tampil dan nilai yang dibaca dari database.
 
@@ -284,7 +284,7 @@ Bukti: pemeriksaan live 13 Desember 2026; Gambar S01.
 | Langkah | Jalankan `python -m pytest -q`. |
 | Input | — |
 | Hasil diharapkan | Seluruh test lulus. |
-| Hasil aktual | 162 passed, 2 xfailed, 1 warning; 136,88 detik (run dokumen). |
+| Hasil aktual | 164 passed, 1 warning; 48,86 detik (verifikasi 14 Desember 2026). |
 | Status | **Lulus** |
 
 Bukti: keluaran pytest di bagian 4.
@@ -314,12 +314,12 @@ python -m pytest -q
 Keluaran ringkas:
 
 ```text
-162 passed, 2 xfailed, 1 warning in 136.88s (0:02:16)
+164 passed, 1 warning in 48.86s
 ```
 
 Cakupan: autentikasi dan hash sandi, CRUD pelanggan/kategori/layanan, transaksi dan detail, pembatalan, audit, laporan per periode, konsistensi ringkasan, matriks `IZIN`, menu per peran, `butuh()`, penolakan lintas peran, serta sidebar nyata lewat AppTest.
 
-> Verifikasi akhir 13 Desember 2026 juga menghasilkan **162 passed, 2 xfailed** dalam 155,76 detik. Setelah modul `keamanan.py` dan `laporan.py` dipisahkan, uji ulang 14 Desember 2026 tetap menghasilkan **162 passed, 2 xfailed** dalam 258,62 detik. Selisih waktu berasal dari kondisi mesin, bukan perbedaan hasil.
+> Sebelum perbaikan penjagaan Panduan Akses, suite menghasilkan 162 passed dan 2 xfailed. Setelah fungsi halaman memanggil `butuh('dasbor_owner')` dan dua kasus regresi diaktifkan, seluruh **164 test lulus**.
 
 ## 5. Bukti tampilan
 
@@ -333,7 +333,7 @@ Cakupan: autentikasi dan hash sandi, CRUD pelanggan/kategori/layanan, transaksi 
 
 ## 6. Catatan dan batasan yang dicatat jujur
 
-- **Celah yang diketahui.** `halaman_panduan_akses()` belum memanggil `butuh('dasbor_owner')`; halaman ini hanya dijaga menu dan dispatch `main()`. Isinya teks statis sehingga dampaknya rendah. Dua test menandainya `xfail(strict=True)` agar celah terlihat dan otomatis menjadi peringatan bila kelak diperbaiki.
+- **Penjagaan Panduan Akses.** `halaman_panduan_akses()` memanggil `butuh('dasbor_owner')` sebelum merender isi. Tes regresi memastikan Manager dan Kasir mendapat penolakan ketika halaman dipanggil langsung, bukan melalui menu.
 - **Batas lapisan RBAC.** Pemeriksaan peran berada di `keamanan.py` dan dipanggil oleh setiap halaman `app.py` (server Streamlit). `database.py` adalah lapisan data yang tidak memeriksa peran; fungsi database bukan jalur akses pengguna dan tidak diekspos sebagai API publik.
 - **Database demo lama.** `laundry.db` yang ter-commit berasal dari versi skema lebih awal: beberapa CHECK baru dan `transaksi.id_user NOT NULL` baru berlaku pada database yang dibuat ulang. `inisialisasi()` mengisi NULL dengan akun owner sehingga data lama tetap aman.
 - **Streamlit Cloud.** File SQLite dapat kembali ke versi repositori saat aplikasi di-reboot. Untuk demo, data yang baru dimasukkan lewat UI bisa hilang setelah reboot; ini batasan platform, bukan bug aplikasi.

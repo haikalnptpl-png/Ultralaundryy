@@ -2597,6 +2597,9 @@ def halaman_kelola_akun() -> None:
 
 def halaman_panduan_akses() -> None:
     """Menampilkan matriks izin yang sama dengan materi multi-role."""
+    if not butuh("dasbor_owner"):
+        return
+
     st.markdown(
         """
         <div class="hero">

@@ -124,7 +124,7 @@ Alternatif cepat: klik dua kali `jalankan.bat`. Launcher memakai `.venv` bila ad
 python -m pytest -q
 ```
 
-Hasil terakhir 14 Desember 2026: **162 passed, 2 xfailed** (164 test), sekitar 3–4 menit pada mesin uji (Windows 11, Python 3.14.7). Kedua `xfail` adalah celah `halaman_panduan_akses()` yang sengaja dicatat, bukan kegagalan tak terduga.
+Hasil verifikasi terakhir 14 Desember 2026: **164 passed, 1 warning** (164 test). Panduan Akses juga memeriksa izin Owner di sisi server; pengujian memastikan Manager dan Kasir ditolak bila memanggil halamannya langsung.
 
 Tes memakai database sementara, sehingga `laundry.db` tidak tersentuh.
 
