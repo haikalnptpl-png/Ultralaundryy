@@ -94,10 +94,10 @@ docs/                     Dokumen 01–04 (Markdown + PDF)
 docs/erd/                 ERD PNG dan sumber draw.io
 docs/screenshot/panduan/  Tangkapan layar panduan pengguna
 docs/screenshot/uji/      Tangkapan layar bukti pengujian
-screenshots/              Arsip tangkapan layar lama (tidak dipakai)
+arsip/                    Berkas pengembangan & tangkapan layar lama (tidak dipakai)
 ```
 
-Berkas pengembangan lain (`migrasi_skema.py`, `patch_*.py`, `tes_input_baru.py`, `ultralaundry.html`) disimpan sebagai arsip dan tidak dipakai runtime.
+Berkas pengembangan lama (`migrasi_skema.py`, `patch_*.py`, `tes_input_baru.py`, `ultralaundry.html`), catatan awal (`AGENTS.md`), dan tangkapan layar versi lama tidak dipakai runtime; semuanya disimpan di `arsip/` agar root repo tetap berisi berkas inti aplikasi.
 
 ## Menjalankan di komputer sendiri
 
