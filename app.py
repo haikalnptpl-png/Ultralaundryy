@@ -24,6 +24,8 @@ import streamlit as st
 from PIL import Image
 
 import database
+import keamanan
+import laporan
 
 # ---------------------------------------------------------------- konfigurasi
 
@@ -459,92 +461,26 @@ st.markdown(CSS, unsafe_allow_html=True)
 
 
 # ------------------------------------------------------------------ utilitas
-
-# --------------------------------------------------------- matriks izin (RBAC)
 #
-# Model tiga peran dengan pemisahan tugas (separation of duties):
-#
-#   KASIR    — menjalankan dasbor kasir: mencatat transaksi, mencetak nota,
-#              melihat riwayat nota sendiri, dan mendaftarkan pelanggan baru.
-#   MANAGER  — menetapkan akun saat setup awal, mengelola master data
-#              (pelanggan, kategori, layanan/harga), dan mengoreksi nota.
-#   OWNER    — baca-saja. Hanya membuka beranda, laporan, dan jejak audit;
-#              tidak mencatat transaksi atau mengubah data bisnis.
-#
-# Tidak ada peran yang mewarisi izin peran lain.
-#
-# Izin didefinisikan sekali di sini lalu dipakai untuk menyusun menu dan
-# menjaga setiap aksi agar tidak bisa dijalankan peran yang tidak berhak.
+# Kendali akses (matriks IZIN, label peran, menu, dan penjaga aksi) berada di
+# ``keamanan.py`` agar aturan keamanan tidak terduplikasi di lapisan tampilan.
 
-KASIR, MANAGER, OWNER = "kasir", "manager", "owner"
-
-# Tindakan -> peran yang boleh melakukannya.
-#
-# Matriks ini mengikuti tabel hak akses 3 peran: pemisahan tugas yang tegas
-# (separation of duties). Owner hanya membaca laporan, Manager hanya mengelola
-# master data & akun, Kasir hanya menjalankan transaksi. Tidak ada peran yang
-# mewarisi izin peran lain.
-IZIN: dict[str, set[str]] = {
-    # Dasbor operasional kasir (input pesanan & pembayaran)
-    "lihat_operasional": {KASIR},
-    # Mencatat nota masuk/keluar
-    "catat_nota": {KASIR},
-    "lihat_riwayat": {KASIR},
-    # Data pelanggan: dikelola Manager (Kasir mendaftarkan pelanggan baru
-    # langsung dari halaman Kasir saat nota pertama).
-    "lihat_pelanggan": {MANAGER},
-    "kelola_pelanggan": {MANAGER},
-    # Master data barang/layanan (harga, kategori)
-    "kelola_barang": {MANAGER},
-    # Koreksi transaksi (koreksi data, bukan menjalankan transaksi)
-    "batalkan_nota": {MANAGER},
-    # Kelola akun orang lain (ditetapkan saat setup awal)
-    "kelola_akun": {MANAGER},
-    # Dasbor & laporan pemilik usaha
-    "dasbor_owner": {OWNER},
-    # Sandi sendiri
-    "ubah_sandi": {KASIR, MANAGER, OWNER},
-}
-
-LABEL_PERAN = {KASIR: "Kasir", MANAGER: "Manager", OWNER: "Owner"}
-
-# Ringkasan matriks izin — urutan kolom mengikuti tabel pada materi:
-# Owner | Manager | Kasir.
-MATRIKS_IZIN = [
-    ("Menetapkan akun saat setup awal", False, True, False),
-    ("Melihat Beranda (ringkasan bisnis)", True, False, False),
-    ("Melihat Laporan", True, False, False),
-    ("Mengunduh Laporan", True, False, False),
-    ("Melihat Jejak Audit (log aktivitas)", True, False, False),
-    ("Mengelola Data Pelanggan", False, True, False),
-    ("Mengelola Kategori & Layanan", False, True, False),
-    ("Mengakses Dasbor Kasir", False, False, True),
-    ("Melakukan transaksi laundry (input pesanan & pembayaran)", False, False, True),
-    ("Mencetak / mengunduh nota transaksi", False, False, True),
-    ("Mengganti kata sandi sendiri", True, True, True),
-    ("Login dan keluar dari akun", True, True, True),
-]
-
-
-def boleh(peran: str, tindakan: str) -> bool:
-    """True bila peran memiliki izin untuk tindakan tersebut."""
-    return peran in IZIN.get(tindakan, set())
-
-
-def peran_sekarang() -> str:
-    """Peran pengguna yang sedang masuk (string kosong bila belum login)."""
-    return (st.session_state.get("user") or {}).get("role", "")
+KASIR, MANAGER, OWNER = keamanan.KASIR, keamanan.MANAGER, keamanan.OWNER
+IZIN = keamanan.IZIN
+LABEL_PERAN = keamanan.LABEL_PERAN
+MATRIKS_IZIN = keamanan.MATRIKS_IZIN
+boleh = keamanan.boleh
+menu_untuk = keamanan.menu_untuk
+peran_sekarang = keamanan.peran_sekarang
 
 
 def butuh(tindakan: str) -> bool:
-    """Penjaga aksi: tampilkan peringatan dan kembalikan False bila ditolak."""
-    if boleh(peran_sekarang(), tindakan):
-        return True
-    st.error(
-        "🔒 **Akses ditolak.** Peran **"
-        f"{LABEL_PERAN.get(peran_sekarang(), 'Tamu')}** tidak memiliki izin untuk tindakan ini."
-    )
-    return False
+    """Penjaga aksi: delegasi ke ``keamanan.butuh()`` dengan peran sesi aktif.
+
+    Wrapper tipis ini mempertahankan titik uji ``app.peran_sekarang`` dan
+    memastikan setiap halaman tetap memanggil ``butuh(...)`` sebelum merender.
+    """
+    return keamanan.butuh(tindakan, peran=peran_sekarang())
 
 
 def rupiah(nilai) -> str:
@@ -887,7 +823,7 @@ def halaman_beranda() -> None:
         unsafe_allow_html=True,
     )
 
-    r = database.ringkasan()
+    r = laporan.ringkasan()
 
     k1, k2, k3, k4 = st.columns(4)
     with k1:
@@ -937,7 +873,7 @@ def halaman_beranda() -> None:
     )
     with st.container(border=True):
         hari_ini = date.today()
-        awal_db, akhir_db = database.rentang_tanggal_transaksi()
+        awal_db, akhir_db = laporan.rentang_tanggal_transaksi()
         if "omzet_range" not in st.session_state:
             st.session_state.omzet_range = (hari_ini - timedelta(days=29), hari_ini)
 
@@ -968,7 +904,7 @@ def halaman_beranda() -> None:
         if mulai > sampai:
             mulai, sampai = sampai, mulai
 
-        omzet = database.omzet_rentang(mulai.isoformat(), sampai.isoformat())
+        omzet = laporan.omzet_rentang(mulai.isoformat(), sampai.isoformat())
         st.caption(
             f"Menampilkan omzet **{mulai.strftime('%d %b %Y')}** – **{sampai.strftime('%d %b %Y')}**."
         )
@@ -986,7 +922,7 @@ def halaman_beranda() -> None:
         with o4:
             st.metric("📊 Rata-rata / Nota", rupiah(omzet["rata_rata_nota"]), border=True)
 
-        harian_rentang = database.pendapatan_per_hari_rentang(
+        harian_rentang = laporan.pendapatan_per_hari_rentang(
             mulai.isoformat(), sampai.isoformat()
         )
         if harian_rentang:
@@ -1013,7 +949,7 @@ def halaman_beranda() -> None:
     with g1:
         with st.container(border=True):
             st.markdown("**Pendapatan per Kategori**")
-            per_kategori = database.pendapatan_per_kategori()
+            per_kategori = laporan.pendapatan_per_kategori()
             if per_kategori:
                 df = pd.DataFrame(per_kategori).rename(
                     columns={"nama_kategori": "Kategori", "total": "Pendapatan (Rp)", "berat": "Qty"}
@@ -1026,7 +962,7 @@ def halaman_beranda() -> None:
     with g2:
         with st.container(border=True):
             st.markdown("**Pendapatan per Layanan**")
-            per_layanan = database.pendapatan_per_layanan()
+            per_layanan = laporan.pendapatan_per_layanan()
             if per_layanan:
                 df = pd.DataFrame(per_layanan).rename(
                     columns={
@@ -1050,7 +986,7 @@ def halaman_beranda() -> None:
 
     with st.container(border=True):
         st.markdown("**Tren Pendapatan 14 Hari Terakhir**")
-        harian = database.pendapatan_per_hari(14)
+        harian = laporan.pendapatan_per_hari(14)
         if harian:
             df = pd.DataFrame(harian).rename(columns={"tanggal": "Tanggal", "total": "Pendapatan (Rp)"})
             st.line_chart(df.set_index("Tanggal")["Pendapatan (Rp)"], height=250, color="#06B6D4")
@@ -1063,7 +999,7 @@ def halaman_beranda() -> None:
     with t1:
         with st.container(border=True):
             st.markdown("**🕒 5 Transaksi Terbaru**")
-            terbaru = database.transaksi_terbaru(5)
+            terbaru = laporan.transaksi_terbaru(5)
             if terbaru:
                 df = pd.DataFrame(terbaru).rename(
                     columns={
@@ -1085,7 +1021,7 @@ def halaman_beranda() -> None:
     with t2:
         with st.container(border=True):
             st.markdown("**🏆 Pelanggan Teratas**")
-            teratas = database.pelanggan_teratas()
+            teratas = laporan.pelanggan_teratas()
             if teratas:
                 df = pd.DataFrame(teratas).rename(
                     columns={
@@ -2201,7 +2137,7 @@ def halaman_laporan() -> None:
     )
 
     hari_ini = date.today()
-    awal_db, akhir_db = database.rentang_tanggal_transaksi()
+    awal_db, akhir_db = laporan.rentang_tanggal_transaksi()
     if "laporan_range" not in st.session_state:
         st.session_state.laporan_range = (hari_ini - timedelta(days=29), hari_ini)
 
@@ -2234,7 +2170,7 @@ def halaman_laporan() -> None:
             mulai, sampai = sampai, mulai
 
     mulai_str, sampai_str = mulai.isoformat(), sampai.isoformat()
-    ringkas = database.omzet_rentang(mulai_str, sampai_str)
+    ringkas = laporan.omzet_rentang(mulai_str, sampai_str)
 
     st.caption(
         f"Periode: **{mulai.strftime('%d %b %Y')}** – **{sampai.strftime('%d %b %Y')}**"
@@ -2250,7 +2186,7 @@ def halaman_laporan() -> None:
     with g1:
         with st.container(border=True):
             st.markdown("**Omzet Harian**")
-            harian = database.pendapatan_per_hari_rentang(mulai_str, sampai_str)
+            harian = laporan.pendapatan_per_hari_rentang(mulai_str, sampai_str)
             if harian:
                 df = pd.DataFrame(harian).rename(
                     columns={"tanggal": "Tanggal", "total": "Pendapatan (Rp)"}
@@ -2264,7 +2200,7 @@ def halaman_laporan() -> None:
     with g2:
         with st.container(border=True):
             st.markdown("**Pendapatan per Kategori**")
-            per_kat = database.laporan_per_kategori_rentang(mulai_str, sampai_str)
+            per_kat = laporan.laporan_per_kategori_rentang(mulai_str, sampai_str)
             if per_kat:
                 df = pd.DataFrame(per_kat).rename(
                     columns={
@@ -2313,7 +2249,7 @@ def halaman_laporan() -> None:
     st.markdown("")
     with st.container(border=True):
         st.markdown("**🏷️ Performa Layanan per Periode**")
-        per_lay = database.laporan_per_layanan_rentang(mulai_str, sampai_str)
+        per_lay = laporan.laporan_per_layanan_rentang(mulai_str, sampai_str)
         if per_lay:
             df = pd.DataFrame(per_lay).rename(
                 columns={

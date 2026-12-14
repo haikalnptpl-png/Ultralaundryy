@@ -22,16 +22,14 @@ Foreign key SQLite diaktifkan pada setiap koneksi supaya aturan referensi
 
 from __future__ import annotations
 
-import base64
-import hashlib
-import hmac
 import math
 import re
-import secrets
 import sqlite3
 from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
+
+from keamanan import buat_hash, verifikasi_password
 
 # ------------------------------------------------------------------ konfigurasi
 
@@ -328,33 +326,9 @@ def inisialisasi() -> None:
 
 # ----------------------------------------------------------------------- auth
 
-_ITERASI_PBKDF2 = 600_000
-
-
-def buat_hash(password: str) -> str:
-    """Membuat hash PBKDF2-HMAC-SHA256 dengan salt acak per user.
-
-    Format tersimpan: ``pbkdf2_sha256$<iterasi>$<salt_b64>$<hash_b64>``.
-    """
-    salt = secrets.token_bytes(16)
-    hasil = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, _ITERASI_PBKDF2)
-    return (f"pbkdf2_sha256${_ITERASI_PBKDF2}"
-            f"${base64.b64encode(salt).decode()}"
-            f"${base64.b64encode(hasil).decode()}")
-
-
-def verifikasi_password(password: str, hash_tersimpan: str) -> bool:
-    """Mencocokkan password dengan hash tersimpan secara constant-time."""
-    try:
-        algoritma, iterasi, salt_b64, hash_b64 = hash_tersimpan.split("$")
-        if algoritma != "pbkdf2_sha256":
-            return False
-        salt = base64.b64decode(salt_b64)
-        harapan = base64.b64decode(hash_b64)
-        hasil = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, int(iterasi))
-    except (ValueError, TypeError):
-        return False
-    return hmac.compare_digest(hasil, harapan)
+# Hash sandi didefinisikan di ``keamanan.py`` dan diimpor di atas agar
+# ``database.buat_hash`` / ``database.verifikasi_password`` tetap tersedia
+# untuk pemanggil lama.
 
 
 def pastikan_user_awal(conn: sqlite3.Connection) -> None:
@@ -1012,204 +986,73 @@ def hapus_nota(kode_nota: str) -> bool:
 
 
 # ------------------------------------------------------------------- laporan
-
-def ringkasan() -> dict:
-    """Angka-angka ringkas untuk halaman Beranda.
-
-    Seluruh nilai dihitung dari rincian transaksi, tidak ada yang disimpan.
-    """
-    with koneksi() as conn:
-        row = conn.execute(
-            """SELECT COUNT(DISTINCT t.id_transaksi) AS jumlah_transaksi,
-                      COALESCE(SUM(d.berat * d.harga_satuan), 0) AS total_pendapatan,
-                      COALESCE(SUM(d.berat), 0) AS total_berat
-                 FROM transaksi t
-                 LEFT JOIN detail_transaksi d ON d.id_transaksi = t.id_transaksi"""
-        ).fetchone()
-        pelanggan = conn.execute("SELECT COUNT(*) FROM pelanggan").fetchone()[0]
-        layanan = conn.execute("SELECT COUNT(*) FROM layanan WHERE aktif = 1").fetchone()[0]
-        kategori = conn.execute("SELECT COUNT(*) FROM kategori").fetchone()[0]
-
-        hari_ini = date.today().isoformat()
-        harian = conn.execute(
-            """SELECT COUNT(DISTINCT t.id_transaksi) AS jml,
-                      COALESCE(SUM(d.berat * d.harga_satuan), 0) AS total
-                 FROM transaksi t
-                 LEFT JOIN detail_transaksi d ON d.id_transaksi = t.id_transaksi
-                WHERE t.tanggal = ?""",
-            (hari_ini,),
-        ).fetchone()
-
-    jml_transaksi = row["jumlah_transaksi"] or 0
-    total_pendapatan = bulat(row["total_pendapatan"] or 0)
-    return {
-        "jumlah_transaksi": jml_transaksi,
-        "total_pendapatan": total_pendapatan,
-        "total_berat": round(row["total_berat"] or 0, 1),
-        "jumlah_pelanggan": pelanggan,
-        "jumlah_layanan": layanan,
-        "jumlah_kategori": kategori,
-        "transaksi_hari_ini": harian["jml"] or 0,
-        "pendapatan_hari_ini": bulat(harian["total"] or 0),
-        "rata_rata_nota": bulat(total_pendapatan / jml_transaksi) if jml_transaksi else 0,
-    }
+#
+# Implementasi query pelaporan berada di ``laporan.py``. Wrapper tipis di bawah
+# menjaga API lama (``database.ringkasan()`` dan seterusnya) agar pengujian
+# serta pemanggil lama tetap berjalan tanpa perubahan.
 
 
-def pendapatan_per_kategori() -> list[dict]:
-    with koneksi() as conn:
-        return _baris(conn.execute(
-            """SELECT k.nama_kategori,
-                      COALESCE(SUM(d.berat * d.harga_satuan), 0) AS total,
-                      COALESCE(SUM(d.berat), 0) AS berat
-                 FROM detail_transaksi d
-                 JOIN layanan l ON l.id_layanan = d.id_layanan
-                 JOIN kategori k ON k.id_kategori = l.id_kategori
-                GROUP BY k.id_kategori
-                ORDER BY total DESC"""
-        ))
+def ringkasan(*args, **kwargs):
+    """Wrapper kompatibilitas -> :func:`laporan.ringkasan`."""
+    import laporan
+    return laporan.ringkasan(*args, **kwargs)
 
 
-def pendapatan_per_layanan() -> list[dict]:
-    with koneksi() as conn:
-        return _baris(conn.execute(
-            """SELECT l.nama_layanan, k.nama_kategori,
-                      COALESCE(SUM(d.berat * d.harga_satuan), 0) AS total,
-                      COALESCE(SUM(d.berat), 0) AS berat
-                 FROM detail_transaksi d
-                 JOIN layanan l ON l.id_layanan = d.id_layanan
-                 JOIN kategori k ON k.id_kategori = l.id_kategori
-                GROUP BY l.id_layanan
-                ORDER BY total DESC"""
-        ))
+def pendapatan_per_kategori(*args, **kwargs):
+    """Wrapper kompatibilitas -> :func:`laporan.pendapatan_per_kategori`."""
+    import laporan
+    return laporan.pendapatan_per_kategori(*args, **kwargs)
 
 
-def pelanggan_teratas() -> list[dict]:
-    with koneksi() as conn:
-        return _baris(conn.execute(
-            """SELECT p.nama_pelanggan, p.no_hp,
-                      COUNT(t.id_transaksi) AS jumlah_nota,
-                      COALESCE(SUM(d.berat * d.harga_satuan), 0) AS total
-                 FROM pelanggan p
-                 JOIN transaksi t ON t.id_pelanggan = p.id_pelanggan
-                 JOIN detail_transaksi d ON d.id_transaksi = t.id_transaksi
-                GROUP BY p.id_pelanggan
-                ORDER BY total DESC"""
-        ))
+def pendapatan_per_layanan(*args, **kwargs):
+    """Wrapper kompatibilitas -> :func:`laporan.pendapatan_per_layanan`."""
+    import laporan
+    return laporan.pendapatan_per_layanan(*args, **kwargs)
 
 
-def transaksi_terbaru(batas: int = 5) -> list[dict]:
-    with koneksi() as conn:
-        return _baris(conn.execute(
-            """SELECT t.kode_nota, t.tanggal, p.nama_pelanggan,
-                      COALESCE(SUM(d.berat * d.harga_satuan), 0) AS total
-                 FROM transaksi t
-                 JOIN pelanggan p ON p.id_pelanggan = t.id_pelanggan
-                 LEFT JOIN detail_transaksi d ON d.id_transaksi = t.id_transaksi
-                GROUP BY t.id_transaksi
-                ORDER BY t.tanggal DESC, t.id_transaksi DESC
-                LIMIT ?""",
-            (batas,),
-        ))
+def pelanggan_teratas(*args, **kwargs):
+    """Wrapper kompatibilitas -> :func:`laporan.pelanggan_teratas`."""
+    import laporan
+    return laporan.pelanggan_teratas(*args, **kwargs)
 
 
-def pendapatan_per_hari(jumlah_hari: int = 14) -> list[dict]:
-    """Pendapatan harian untuk grafik tren pada halaman Beranda."""
-    with koneksi() as conn:
-        return _baris(conn.execute(
-            """SELECT t.tanggal,
-                      COALESCE(SUM(d.berat * d.harga_satuan), 0) AS total
-                 FROM transaksi t
-                 JOIN detail_transaksi d ON d.id_transaksi = t.id_transaksi
-                WHERE t.tanggal >= date('now', ?)
-                GROUP BY t.tanggal
-                ORDER BY t.tanggal""",
-            (f"-{jumlah_hari} days",),
-        ))
+def transaksi_terbaru(*args, **kwargs):
+    """Wrapper kompatibilitas -> :func:`laporan.transaksi_terbaru`."""
+    import laporan
+    return laporan.transaksi_terbaru(*args, **kwargs)
 
 
-def omzet_rentang(mulai: str, sampai: str) -> dict:
-    """Ringkasan omzet untuk rentang tanggal tertentu (inklusif).
-
-    ``mulai`` dan ``sampai`` berupa string ISO 'YYYY-MM-DD'. Seluruh nilai
-    dihitung dinamis dari detail_transaksi, sama seperti ringkasan().
-    """
-    with koneksi() as conn:
-        row = conn.execute(
-            """SELECT COUNT(DISTINCT t.id_transaksi) AS jumlah_transaksi,
-                      COALESCE(SUM(d.berat * d.harga_satuan), 0) AS total_pendapatan,
-                      COALESCE(SUM(d.berat), 0) AS total_berat
-                 FROM transaksi t
-                 LEFT JOIN detail_transaksi d ON d.id_transaksi = t.id_transaksi
-                WHERE t.tanggal BETWEEN ? AND ?""",
-            (mulai, sampai),
-        ).fetchone()
-    jml = row["jumlah_transaksi"] or 0
-    total = bulat(row["total_pendapatan"] or 0)
-    return {
-        "jumlah_transaksi": jml,
-        "total_pendapatan": total,
-        "total_berat": round(row["total_berat"] or 0, 1),
-        "rata_rata_nota": bulat(total / jml) if jml else 0,
-    }
+def pendapatan_per_hari(*args, **kwargs):
+    """Wrapper kompatibilitas -> :func:`laporan.pendapatan_per_hari`."""
+    import laporan
+    return laporan.pendapatan_per_hari(*args, **kwargs)
 
 
-def pendapatan_per_hari_rentang(mulai: str, sampai: str) -> list[dict]:
-    """Pendapatan harian dalam rentang tanggal (inklusif) untuk grafik omzet."""
-    with koneksi() as conn:
-        return _baris(conn.execute(
-            """SELECT t.tanggal,
-                      COALESCE(SUM(d.berat * d.harga_satuan), 0) AS total
-                 FROM transaksi t
-                 JOIN detail_transaksi d ON d.id_transaksi = t.id_transaksi
-                WHERE t.tanggal BETWEEN ? AND ?
-                GROUP BY t.tanggal
-                ORDER BY t.tanggal""",
-            (mulai, sampai),
-        ))
+def omzet_rentang(*args, **kwargs):
+    """Wrapper kompatibilitas -> :func:`laporan.omzet_rentang`."""
+    import laporan
+    return laporan.omzet_rentang(*args, **kwargs)
 
 
-def laporan_per_kategori_rentang(mulai: str, sampai: str) -> list[dict]:
-    """Pendapatan dan qty per kategori dalam rentang tanggal."""
-    with koneksi() as conn:
-        return _baris(conn.execute(
-            """SELECT k.nama_kategori,
-                      COALESCE(SUM(d.berat * d.harga_satuan), 0) AS total,
-                      COALESCE(SUM(d.berat), 0) AS berat,
-                      COUNT(DISTINCT t.id_transaksi) AS jumlah_nota
-                 FROM detail_transaksi d
-                 JOIN layanan l ON l.id_layanan = d.id_layanan
-                 JOIN kategori k ON k.id_kategori = l.id_kategori
-                 JOIN transaksi t ON t.id_transaksi = d.id_transaksi
-                WHERE t.tanggal BETWEEN ? AND ?
-                GROUP BY k.id_kategori
-                ORDER BY total DESC""",
-            (mulai, sampai),
-        ))
+def pendapatan_per_hari_rentang(*args, **kwargs):
+    """Wrapper kompatibilitas -> :func:`laporan.pendapatan_per_hari_rentang`."""
+    import laporan
+    return laporan.pendapatan_per_hari_rentang(*args, **kwargs)
 
 
-def laporan_per_layanan_rentang(mulai: str, sampai: str) -> list[dict]:
-    """Pendapatan dan qty per layanan dalam rentang tanggal."""
-    with koneksi() as conn:
-        return _baris(conn.execute(
-            """SELECT l.nama_layanan, k.nama_kategori,
-                      COALESCE(SUM(d.berat * d.harga_satuan), 0) AS total,
-                      COALESCE(SUM(d.berat), 0) AS berat,
-                      COUNT(DISTINCT t.id_transaksi) AS jumlah_nota
-                 FROM detail_transaksi d
-                 JOIN layanan l ON l.id_layanan = d.id_layanan
-                 JOIN kategori k ON k.id_kategori = l.id_kategori
-                 JOIN transaksi t ON t.id_transaksi = d.id_transaksi
-                WHERE t.tanggal BETWEEN ? AND ?
-                GROUP BY l.id_layanan
-                ORDER BY total DESC""",
-            (mulai, sampai),
-        ))
+def laporan_per_kategori_rentang(*args, **kwargs):
+    """Wrapper kompatibilitas -> :func:`laporan.laporan_per_kategori_rentang`."""
+    import laporan
+    return laporan.laporan_per_kategori_rentang(*args, **kwargs)
 
 
-def rentang_tanggal_transaksi() -> tuple[str | None, str | None]:
-    """Tanggal transaksi terawal dan terakhir, untuk preset 'Semua Data'."""
-    with koneksi() as conn:
-        row = conn.execute(
-            "SELECT MIN(tanggal) AS awal, MAX(tanggal) AS akhir FROM transaksi"
-        ).fetchone()
-    return row["awal"], row["akhir"]
+def laporan_per_layanan_rentang(*args, **kwargs):
+    """Wrapper kompatibilitas -> :func:`laporan.laporan_per_layanan_rentang`."""
+    import laporan
+    return laporan.laporan_per_layanan_rentang(*args, **kwargs)
+
+
+def rentang_tanggal_transaksi(*args, **kwargs):
+    """Wrapper kompatibilitas -> :func:`laporan.rentang_tanggal_transaksi`."""
+    import laporan
+    return laporan.rentang_tanggal_transaksi(*args, **kwargs)

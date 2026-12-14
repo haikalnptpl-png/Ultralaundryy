@@ -1,6 +1,6 @@
 # 02 Rancangan Akses dan Analisis Dasbor: Ultra Laundry
 
-Dokumen ini menjelaskan tiga peran pengguna, matriks hak akses beserta alasan bisnisnya, jawaban empat pertanyaan uji dasbor, KPI periode versus kondisi saat ini, definisi pembanding setara, dan contoh keputusan dari angka simulasi. Isi matriks identik dengan `MATRIKS_IZIN` pada `app.py` dan diuji otomatis oleh `tests/test_hak_akses.py`.
+Dokumen ini menjelaskan tiga peran pengguna, matriks hak akses beserta alasan bisnisnya, jawaban empat pertanyaan uji dasbor, KPI periode versus kondisi saat ini, definisi pembanding setara, dan contoh keputusan dari angka simulasi. Isi matriks identik dengan `MATRIKS_IZIN` pada `keamanan.py` (dipakai `app.py`) dan diuji otomatis oleh `tests/test_hak_akses.py`.
 
 ## 1. Tiga peran pengguna
 

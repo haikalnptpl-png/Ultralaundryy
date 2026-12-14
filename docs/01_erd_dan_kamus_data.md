@@ -165,6 +165,7 @@ Indeks unik dibuat otomatis oleh SQLite dari constraint UNIQUE/PK (`user.usernam
 - **Harga terkunci saat nota dibuat.** `detail_transaksi.harga_satuan` adalah salinan tarif saat transaksi disimpan.
 - **Nomor HP unik.** `UNIQUE` pada `pelanggan.no_hp`; aplikasi juga memvalidasi angka 10–14 digit.
 - **Primary key gabungan.** `detail_transaksi` memakai (`id_transaksi`, `id_layanan`); aplikasi menggabungkan qty layanan yang sama sebelum simpan.
-- **RBAC tiga peran.** Pembatasan akses ditegakkan di `app.py` (`IZIN`, `menu_untuk()`, `butuh()`), bukan di `database.py`.
+- **RBAC tiga peran.** Matriks `IZIN`, `menu_untuk()`, dan penjaga `butuh()` berada di `keamanan.py`; `app.py` memanggilnya untuk setiap halaman. `database.py` tetap lapisan data yang tidak memeriksa peran.
+- **Hash sandi terpisah.** Fungsi `buat_hash()` dan `verifikasi_password()` (PBKDF2-HMAC-SHA256, salt acak, perbandingan constant-time) berada di `keamanan.py` dan dipakai `database.py` saat membuat akun atau memeriksa login.
 - **Perbedaan DB demo.** `laundry.db` ter-commit berasal dari versi skema lebih awal: beberapa CHECK baru ada di `SKEMA` sekarang dan `transaksi.id_user` pada DB demo bisa NULL; `inisialisasi()` mengisi NULL dengan akun owner. PK, FK, UNIQUE, dan tipe kolom sama.
 - **Tidak ada relasi tambahan.** Relasi `kategori → layanan → detail_transaksi` bersifat transitif; tidak ada FK langsung dari `detail_transaksi` ke `kategori`.

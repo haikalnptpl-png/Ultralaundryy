@@ -77,8 +77,10 @@ Satu ERD untuk seluruh sistem, disusun dari `SKEMA` di `database.py` dan diverif
 ## Struktur folder
 
 ```text
-app.py                    Tampilan Streamlit dan menu per peran
-database.py               Skema SQLite, CRUD, laporan, dan audit
+app.py                    Tampilan Streamlit, halaman per peran, dan dispatch
+keamanan.py               Hash sandi PBKDF2, matriks IZIN, menu, dan penjaga butuh()
+laporan.py                Query KPI, omzet, dan laporan per periode
+database.py               Skema SQLite, CRUD, transaksi, akun, dan audit
 seed_simulasi.py          Pengisi data simulasi multi-periode (idempoten)
 test_app.py               Pengujian lapisan data (25 tes)
 tests/                    Pengujian RBAC dan laporan (120 + 19 tes)
@@ -122,7 +124,7 @@ Alternatif cepat: klik dua kali `jalankan.bat`. Launcher memakai `.venv` bila ad
 python -m pytest -q
 ```
 
-Hasil terakhir 13 Desember 2026: **162 passed, 2 xfailed** (164 test), sekitar 2–3 menit pada mesin uji (Windows 11, Python 3.14.7). Kedua `xfail` adalah celah `halaman_panduan_akses()` yang sengaja dicatat, bukan kegagalan tak terduga.
+Hasil terakhir 14 Desember 2026: **162 passed, 2 xfailed** (164 test), sekitar 3–4 menit pada mesin uji (Windows 11, Python 3.14.7). Kedua `xfail` adalah celah `halaman_panduan_akses()` yang sengaja dicatat, bukan kegagalan tak terduga.
 
 Tes memakai database sementara, sehingga `laundry.db` tidak tersentuh.
 

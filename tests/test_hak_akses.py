@@ -1,8 +1,9 @@
 """tests/test_hak_akses.py — uji matriks izin dan penolakan akses 3 peran.
 
-Pengujian ini menguji **lapisan antarmuka** (``app.py``) karena di sanalah RBAC
-ditegakkan: ``IZIN``, ``boleh()``, ``menu_untuk()``, dan penjaga ``butuh()``.
-``database.py`` adalah lapisan data yang tidak memeriksa peran.
+Pengujian ini menguji **lapisan antarmuka** (``app.py``) dan modul
+``keamanan.py`` tempat RBAC ditegakkan: ``IZIN``, ``boleh()``, ``menu_untuk()``,
+dan penjaga ``butuh()``. ``database.py`` adalah lapisan data yang tidak
+memeriksa peran; ``app.py`` hanya meneruskan panggilan ke ``keamanan.py``.
 
 Cakupan:
 

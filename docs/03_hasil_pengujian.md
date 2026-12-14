@@ -253,7 +253,7 @@ Bukti: `tests/test_laporan.py`.
 | --- | --- |
 | Peran | — |
 | Kondisi awal | Folder kosong tanpa `laundry.db`. |
-| Langkah | Salin `app.py` + `database.py`, jalankan `inisialisasi()`. |
+| Langkah | Salin `app.py`, `database.py`, `keamanan.py`, dan `laporan.py`, lalu jalankan `inisialisasi()`. |
 | Input | Folder baru |
 | Hasil diharapkan | DB otomatis dibuat; data awal lengkap. |
 | Hasil aktual | 4 nota, 5 pelanggan, 15 layanan, omzet Rp117.000; file DB ada. |
@@ -319,7 +319,7 @@ Keluaran ringkas:
 
 Cakupan: autentikasi dan hash sandi, CRUD pelanggan/kategori/layanan, transaksi dan detail, pembatalan, audit, laporan per periode, konsistensi ringkasan, matriks `IZIN`, menu per peran, `butuh()`, penolakan lintas peran, serta sidebar nyata lewat AppTest.
 
-> Verifikasi akhir 13 Desember 2026 juga menghasilkan **162 passed, 2 xfailed** dalam 155,76 detik. Selisih waktu berasal dari kondisi mesin, bukan perbedaan hasil.
+> Verifikasi akhir 13 Desember 2026 juga menghasilkan **162 passed, 2 xfailed** dalam 155,76 detik. Setelah modul `keamanan.py` dan `laporan.py` dipisahkan, uji ulang 14 Desember 2026 tetap menghasilkan **162 passed, 2 xfailed** dalam 258,62 detik. Selisih waktu berasal dari kondisi mesin, bukan perbedaan hasil.
 
 ## 5. Bukti tampilan
 
@@ -334,7 +334,7 @@ Cakupan: autentikasi dan hash sandi, CRUD pelanggan/kategori/layanan, transaksi 
 ## 6. Catatan dan batasan yang dicatat jujur
 
 - **Celah yang diketahui.** `halaman_panduan_akses()` belum memanggil `butuh('dasbor_owner')`; halaman ini hanya dijaga menu dan dispatch `main()`. Isinya teks statis sehingga dampaknya rendah. Dua test menandainya `xfail(strict=True)` agar celah terlihat dan otomatis menjadi peringatan bila kelak diperbaiki.
-- **Batas lapisan RBAC.** Pemeriksaan peran berada di `app.py` (server Streamlit). `database.py` adalah lapisan data yang tidak memeriksa peran; fungsi database bukan jalur akses pengguna dan tidak diekspos sebagai API publik.
+- **Batas lapisan RBAC.** Pemeriksaan peran berada di `keamanan.py` dan dipanggil oleh setiap halaman `app.py` (server Streamlit). `database.py` adalah lapisan data yang tidak memeriksa peran; fungsi database bukan jalur akses pengguna dan tidak diekspos sebagai API publik.
 - **Database demo lama.** `laundry.db` yang ter-commit berasal dari versi skema lebih awal: beberapa CHECK baru dan `transaksi.id_user NOT NULL` baru berlaku pada database yang dibuat ulang. `inisialisasi()` mengisi NULL dengan akun owner sehingga data lama tetap aman.
 - **Streamlit Cloud.** File SQLite dapat kembali ke versi repositori saat aplikasi di-reboot. Untuk demo, data yang baru dimasukkan lewat UI bisa hilang setelah reboot; ini batasan platform, bukan bug aplikasi.
 - **Peringatan pytest.** Satu peringatan berasal dari pandas di dalam Streamlit (`DataFrame.reset_index(inplace=True)`), bukan dari kode proyek.
