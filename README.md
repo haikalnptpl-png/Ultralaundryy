@@ -87,7 +87,7 @@ laporan.py                Query KPI, omzet, dan laporan per periode
 database.py               Skema SQLite, CRUD, transaksi, akun, dan audit
 seed_simulasi.py          Pengisi data simulasi multi-periode (idempoten)
 test_app.py               Pengujian lapisan data (26 tes)
-tests/                    Pengujian RBAC, laporan, dan seed (120 + 25 + 1 tes)
+tests/                    Pengujian RBAC, laporan, dan seed (120 + 25 + 3 tes)
 jalankan.bat              Launcher Windows untuk demo lokal
 requirements.txt          Paket aplikasi + pytest
 laundry.db                Database demo yang ter-commit
@@ -130,9 +130,9 @@ python -m pytest -q
 
 Tes memakai database sementara, sehingga `laundry.db` tidak tersentuh.
 
-### 3. Mulai dari database kosong
+### 3. Mulai dari database baru
 
-Jika `laundry.db` belum ada, aplikasi membuat database simulasi lengkap selama 120 hari secara atomik saat pertama dijalankan. Untuk memeriksa skema kosong yang diinisialisasi oleh lapisan database, gunakan tes pada database sementara; data demo lokal tidak tersentuh.
+Jika `laundry.db` belum ada, aplikasi membuat skema, akun, kategori/layanan, dan data contoh awal (5 pelanggan dan 4 nota). Pelanggan/nota `[SIM]` dan pelanggan tes tidak dibuat otomatis. Beranda menghitung ulang KPI dari data aktif setiap kali halaman dimuat.
 
 ```powershell
 Remove-Item laundry.db -ErrorAction SilentlyContinue
@@ -153,7 +153,7 @@ python seed_simulasi.py
 # Periode dan jumlah pelanggan lain
 python seed_simulasi.py --hari 180 --pelanggan 12
 
-# Hapus hanya data simulasi
+# Hapus data simulasi dan pelanggan tes tanpa nota
 python seed_simulasi.py --hapus
 
 # Coba tanpa menyentuh database demo
@@ -163,7 +163,7 @@ python seed_simulasi.py --db salinan_laundry.db
 - Kode nota simulasi berformat `SIM-YYYYMMDD-NNN`, sehingga eksekusi ulang **melewati nota yang sudah ada** dan tidak membuat duplikat.
 - Pelanggan simulasi ditandai `[SIM]` dengan nomor HP khusus `0899...`.
 - Beberapa nota simulasi ditandai batal melalui fungsi pembatalan normal sehingga status, alasan, waktu, pelaku, dan audit tercatat.
-- `--hapus` hanya menghapus nota `SIM-`, jejak audit untuk nota itu, dan pelanggan `[SIM]` yang tidak lagi memiliki nota; data lain tidak disentuh.
+- `--hapus` menghapus nota `SIM-`, audit terkait, pelanggan `[SIM]`, dan `TES-Pelanggan Baru` jika tidak memiliki nota. Nota dan pelanggan lain tetap dipertahankan; pelanggan bertanda SIM yang memiliki nota non-SIM tidak dihapus.
 - Nota aktif dibuat langsung sebagai data uji; nota simulasi yang dibatalkan memakai transaksi Manager agar jalur audit tetap konsisten.
 
 ### 5. Jalankan aplikasi
@@ -178,9 +178,9 @@ Aplikasi terbuka di **http://localhost:8501**.
 
 Aplikasi di-deploy ke Streamlit Community Cloud dari repositori ini dengan berkas utama `app.py`. Database demo `laundry.db` ikut ter-commit agar penguji dapat langsung masuk tanpa menyiapkan data.
 
-- `laundry.db` berisi data simulasi lintas beberapa bulan, nota aktif dan dibatalkan, serta alasan dan jejak pembatalan untuk demonstrasi. Jika file database tidak tersedia saat aplikasi mulai, data contoh 120 hari dibuat otomatis di berkas sementara lalu dipasang setelah selesai.
+- `laundry.db` berisi 6 nota non-SIM bertanggal 12–19 Oktober 2026 dan 6 pelanggan; nota simulasi `SIM-` serta `TES-Pelanggan Baru` sudah dibersihkan. Jika file database tidak tersedia saat aplikasi mulai, hanya data awal standar yang dibuat—seed multi-periode tetap pilihan manual.
 - Grafik, kartu KPI periode, dan ekspor laporan hanya menghitung nota aktif. Kartu kondisi sekarang tidak mengikuti filter tanggal; pembanding periode ditampilkan dengan rentang setara dan persentase tidak dihitung jika omzet pembanding nol.
-- Streamlit Cloud tidak menyimpan perubahan berkas secara permanen. Setelah aplikasi di-reboot atau tidur, `laundry.db` dapat kembali ke versi repositori, sehingga transaksi yang dicoba penguji lewat UI bisa hilang. Ini sesuai untuk aplikasi demo.
+- Kartu kondisi sekarang (jumlah pelanggan/layanan) dan KPI periode dihitung langsung dari basis data; setelah data berubah dan halaman dimuat ulang, Beranda mengikuti jumlah terbaru. Streamlit Cloud tidak menyimpan perubahan berkas secara permanen: setelah aplikasi di-reboot atau tidur, `laundry.db` dapat kembali ke versi repositori.
 - Bila halaman demo menampilkan error setelah pembaruan, buka **Manage app → Reboot app** di dashboard Streamlit Cloud agar kode dan DB terbaru ikut ter-deploy.
 
 ## Sumber dan Alat Bantu

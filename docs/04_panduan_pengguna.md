@@ -40,7 +40,7 @@ Tidak ada pendaftaran akun publik. Akun baru hanya dibuat Manager melalui menu *
 
 Owner membuka **Beranda** untuk melihat kartu KPI dan grafik. Gunakan tombol **7 Hari**, **30 Hari**, **Bulan Ini**, atau **Semua Data**, lalu sesuaikan rentang tanggal bila perlu. Semua angka dihitung ulang dari rincian nota.
 
-> **Catatan demo.** Database demo memuat transaksi simulasi lintas beberapa bulan, termasuk nota berstatus batal. Laporan dan grafik hanya menghitung nota aktif; gunakan **Semua Data** untuk rentang keseluruhan atau jalankan `python seed_simulasi.py` untuk memperbarui simulasi.
+> **Catatan data.** Beranda dan laporan dihitung langsung dari data aktif di database. Database demo ter-commit memuat 6 nota non-SIM bertanggal 12–19 Oktober 2026; seed simulasi multi-periode hanya dijalankan secara manual.
 
 ### 3.1 Beranda
 
@@ -159,11 +159,11 @@ python -m pip install -r requirements.txt
 python -m streamlit run app.py
 ```
 
-Aplikasi terbuka di `http://localhost:8501` dan membuat `laundry.db` otomatis bila belum ada. Untuk data simulasi multi-periode, hentikan aplikasi lalu jalankan `python seed_simulasi.py`. Alternatif cepat: klik dua kali `jalankan.bat`.
+Aplikasi terbuka di `http://localhost:8501` dan membuat `laundry.db` otomatis bila belum ada (5 pelanggan dan 4 nota awal). Seed simulasi multi-periode bersifat opsional: hentikan aplikasi lalu jalankan `python seed_simulasi.py`. Alternatif cepat: klik dua kali `jalankan.bat`.
 
 **Pemecahan masalah singkat:**
 
 - **Data hilang setelah reboot Streamlit Cloud?** Itu batasan platform: file SQLite dapat kembali ke versi repositori. Masukkan ulang data demo atau jalankan seed pada salinan lokal.
 - **Lupa sandi?** Manager dapat mereset sandi lewat **Kelola Akun**; akun Owner tidak dapat diubah dari halaman itu.
-- **Ingin mengulang dari database kosong?** Hapus `laundry.db` lalu jalankan ulang aplikasi; data simulasi lintas 120 hari dibuat otomatis, termasuk beberapa nota batal untuk demonstrasi. Jumlah dan tanggal mengikuti tanggal seed.
-- **Dasbor menampilkan Rp0?** Pastikan rentang tanggal mencakup transaksi simulasi; gunakan preset **Semua Data** pada Beranda.
+- **Ingin mengulang dari database baru?** Hentikan aplikasi, hapus `laundry.db`, lalu jalankan ulang. Aplikasi membuat data awal standar; data `[SIM]` tidak dibuat otomatis.
+- **Dasbor menampilkan Rp0?** Pilih **Semua Data** untuk memeriksa seluruh nota; KPI akan ikut berubah setelah data transaksi diperbarui dan halaman dimuat ulang.

@@ -1,6 +1,6 @@
 # 03 Hasil Pengujian: Ultra Laundry
 
-Dokumen ini memuat 18 skenario black-box, bukti yang diperiksa per skenario, keluaran pytest, bukti tampilan, dan batasan yang dicatat jujur. Aplikasi diuji pada aplikasi live dan salinan lokal; seluruh data adalah data simulasi.
+Dokumen ini memuat 19 skenario black-box, bukti yang diperiksa per skenario, keluaran pytest, bukti tampilan, dan batasan yang dicatat jujur. Data lama adalah data contoh; pelanggan SIM dan pelanggan tes tanpa nota dibersihkan, sementara nota non-SIM dipertahankan.
 
 ## 1. Ringkasan pengujian
 
@@ -8,11 +8,11 @@ Dokumen ini memuat 18 skenario black-box, bukti yang diperiksa per skenario, kel
 | --- | --- |
 | Tanggal uji | 14 Desember 2026 |
 | Lingkungan | Linux, Python 3.12, Streamlit 1.66.1, pandas, Pillow, pytest + `streamlit.testing.v1.AppTest` |
-| Data awal | Database uji terpisah; instalasi bersih membuat data simulasi 120 hari (90 nota: 84 aktif, 6 dibatalkan; 13 pelanggan; 15 layanan). Database demo ter-commit setelah seed: 92 nota (86 aktif, 6 dibatalkan; 15 pelanggan; 15 layanan). |
+| Data awal | Instalasi bersih membuat 5 pelanggan, 4 nota contoh, dan 15 layanan tanpa data SIM. Database demo ter-commit setelah pembersihan: 6 pelanggan, 6 nota aktif non-SIM, 15 layanan; pelanggan `TES-Pelanggan Baru` dan 8 pelanggan SIM tidak tersisa. |
 | Akun demo | `admin` (Owner), `manager` (Manager), `deyra`/`haikal`/`latifa`/`reva` (Kasir) |
-| Hasil black-box | 18 skenario dijalankan, 18 LULUS |
-| Hasil pytest | 172 passed, 1 warning (55,41 detik pada verifikasi akhir) |
-| Perbaikan | Pembatalan nota kini mempertahankan jejak, laporan konsisten mengecualikan nota batal, pembanding periode setara, dan seed demo multi-periode; seluruhnya disertai tes regresi. |
+| Hasil black-box | 19 skenario dijalankan, 19 LULUS |
+| Hasil pytest | 174 passed, 1 warning (59,15 detik pada verifikasi akhir) |
+| Perbaikan | Pembatalan nota mempertahankan jejak; laporan mengecualikan nota batal; Beranda memperbarui KPI dari DB; seed simulasi tidak berjalan saat startup; pembersihan menjaga nota non-SIM. |
 
 Setiap skenario dijalankan pada database uji terpisah agar data demo tidak berubah. Hasil yang diharapkan ditulis dari aturan bisnis sebelum pengujian. Hasil aktual berisi pesan yang tampil dan nilai yang dibaca dari database.
 
@@ -38,8 +38,9 @@ Setiap skenario dijalankan pada database uji terpisah agar data demo tidak berub
 | S16 | Pemeriksaan URL live | Semua | Lulus | Pemeriksaan live + Gambar S01 |
 | S17 | Suite pytest | — | Lulus | Keluaran pytest |
 | S18 | Hapus pelanggan ber-nota | Manager | Lulus | Query database |
+| S19 | Bersihkan pelanggan SIM dan pelanggan tes | — | Lulus | `test_seed_simulasi.py` + integrity check |
 
-Cakupan wajib: login benar/salah (S01, S02), ganti sandi (S03), akses tiap peran (S04–S06), penolakan sisi server (S07–S09), pencatatan dan pembatalan dengan alasan (S10, S12), validasi input (S11), filter periode dan konsistensi KPI (S13, S14), instalasi bersih (S15), URL live (S16), pytest (S17), dan integritas foreign key (S18).
+Cakupan wajib: login benar/salah (S01, S02), ganti sandi (S03), akses tiap peran (S04–S06), penolakan sisi server (S07–S09), pencatatan dan pembatalan dengan alasan (S10, S12), validasi input (S11), filter periode dan konsistensi KPI (S13, S14), instalasi bersih (S15), URL live (S16), pytest (S17), integritas foreign key (S18), dan pembersihan data demo (S19).
 
 ## 3. Rincian skenario
 
@@ -253,10 +254,10 @@ Bukti: `tests/test_laporan.py`.
 | --- | --- |
 | Peran | — |
 | Kondisi awal | Folder kosong tanpa `laundry.db`. |
-| Langkah | Salin berkas runtime dan `seed_simulasi.py` ke folder baru, lalu jalankan aplikasi agar seed atomik membuat database demo. |
+| Langkah | Salin berkas runtime ke folder baru, lalu jalankan aplikasi untuk menginisialisasi DB. |
 | Input | Folder baru |
-| Hasil diharapkan | DB otomatis dibuat; data awal lengkap. |
-| Hasil aktual | Database simulasi 120 hari dibuat atomik; 90 nota (84 aktif, 6 dibatalkan), 13 pelanggan, 15 layanan, omzet aktif Rp3.680.000; integritas SQLite dan foreign key bersih. |
+| Hasil diharapkan | DB awal dibuat tanpa pelanggan atau nota SIM. |
+| Hasil aktual | 5 pelanggan, 4 nota awal, 15 layanan; tidak ada nama `[SIM]` atau kode `SIM-`; integrity dan foreign key bersih. |
 | Status | **Lulus** |
 
 Bukti: uji folder baru tanpa DB.
@@ -284,7 +285,7 @@ Bukti: pemeriksaan live 13 Desember 2026; Gambar S01.
 | Langkah | Jalankan `python -m pytest -q`. |
 | Input | — |
 | Hasil diharapkan | Seluruh test lulus. |
-| Hasil aktual | 172 passed, 1 warning; 55,41 detik (verifikasi 14 Desember 2026). |
+| Hasil aktual | 174 passed, 1 warning; 59,15 detik (verifikasi 14 Desember 2026). |
 | Status | **Lulus** |
 
 Bukti: keluaran pytest di bagian 4.
@@ -303,6 +304,18 @@ Bukti: keluaran pytest di bagian 4.
 
 Bukti: `database.hapus_pelanggan` untuk pelanggan ber-nota.
 
+### S19 Bersihkan pelanggan SIM dan pelanggan tes
+
+| Bagian | Isi |
+| --- | --- |
+| Kondisi awal | Database demo memuat 86 nota `SIM-`, 8 pelanggan `[SIM]`, 6 audit pembatalan SIM, dan `TES-Pelanggan Baru` tanpa nota. |
+| Langkah | Jalankan `python seed_simulasi.py --hapus`; muat ulang Beranda. |
+| Hasil diharapkan | Data SIM dan pelanggan tes hilang; nota non-SIM tetap; KPI jumlah pelanggan dan laporan dihitung ulang dari DB. |
+| Hasil aktual | 86 nota, 6 audit, 8 pelanggan SIM, dan 1 pelanggan tes dihapus; 6 nota aktif non-SIM dan 6 pelanggan dipertahankan; integritas SQLite/FK bersih. |
+| Status | **Lulus** |
+
+Bukti: `tests/test_seed_simulasi.py::test_hapus_simulasi_dan_pelanggan_uji_menjaga_data_non_simulasi`.
+
 ## 4. Bukti pytest
 
 Perintah:
@@ -314,12 +327,12 @@ python -m pytest -q
 Keluaran ringkas:
 
 ```text
-172 passed, 1 warning in 55.41s
+174 passed, 1 warning in 59.15s
 ```
 
 Cakupan: autentikasi dan hash sandi, CRUD pelanggan/kategori/layanan, transaksi dan detail, pembatalan lunak dan audit, laporan per periode dan pembanding setara, konsistensi ringkasan, seed multi-periode/idempotensi, matriks `IZIN`, menu per peran, `butuh()`, penolakan lintas peran, serta sidebar nyata lewat AppTest.
 
-> Suite saat verifikasi akhir menghasilkan **172 passed**. Satu warning berasal dari pandas yang dipakai internal oleh Streamlit.
+> Suite saat verifikasi akhir menghasilkan **174 passed**. Satu warning berasal dari pandas yang dipakai internal oleh Streamlit.
 
 ## 5. Bukti tampilan
 

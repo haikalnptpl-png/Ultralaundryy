@@ -43,6 +43,8 @@ PREFIX_NOTA = "SIM-"
 PREFIX_NAMA = "[SIM] "
 PREFIX_ALAMAT = "[SIMULASI] "
 PREFIX_HP = "0899"
+NAMA_PELANGGAN_UJI = "TES-Pelanggan Baru"
+NO_HP_PELANGGAN_UJI = "081777888999"
 
 
 # ------------------------------------------------------------------ bantuan
@@ -195,7 +197,30 @@ def hapus_data_simulasi(path: Path, dry_run: bool) -> None:
                       )""",
                 (f"{PREFIX_NAMA}%", f"{PREFIX_NOTA}%"),
             ).fetchone()[0]
-        print(f"[dry-run] Akan menghapus {nota} nota simulasi dan {pel} pelanggan simulasi.")
+            pel_tes = conn.execute(
+                """SELECT COUNT(*) FROM pelanggan p
+                    WHERE p.nama_pelanggan = ? AND p.no_hp = ?
+                      AND NOT EXISTS (
+                          SELECT 1 FROM transaksi t
+                           WHERE t.id_pelanggan = p.id_pelanggan
+                      )""",
+                (NAMA_PELANGGAN_UJI, NO_HP_PELANGGAN_UJI),
+            ).fetchone()[0]
+            tes_tertahan = conn.execute(
+                """SELECT COUNT(*) FROM pelanggan p
+                    WHERE p.nama_pelanggan = ? AND p.no_hp = ?
+                      AND EXISTS (
+                          SELECT 1 FROM transaksi t
+                           WHERE t.id_pelanggan = p.id_pelanggan
+                      )""",
+                (NAMA_PELANGGAN_UJI, NO_HP_PELANGGAN_UJI),
+            ).fetchone()[0]
+        print(
+            f"[dry-run] Akan menghapus {nota} nota SIM, {pel} pelanggan SIM, "
+            f"dan {pel_tes} pelanggan uji tanpa nota."
+        )
+        if tes_tertahan:
+            print("Pelanggan uji yang memiliki nota akan dipertahankan.")
         return
 
     with database.koneksi() as conn:
@@ -214,10 +239,28 @@ def hapus_data_simulasi(path: Path, dry_run: bool) -> None:
                                    WHERE t.id_pelanggan = pelanggan.id_pelanggan)""",
             (f"{PREFIX_NAMA}%",),
         ).rowcount
+        pel_tes = conn.execute(
+            """DELETE FROM pelanggan
+                WHERE nama_pelanggan = ? AND no_hp = ?
+                  AND NOT EXISTS (SELECT 1 FROM transaksi t
+                                   WHERE t.id_pelanggan = pelanggan.id_pelanggan)""",
+            (NAMA_PELANGGAN_UJI, NO_HP_PELANGGAN_UJI),
+        ).rowcount
+        tes_tertahan = conn.execute(
+            """SELECT COUNT(*) FROM pelanggan p
+                WHERE p.nama_pelanggan = ? AND p.no_hp = ?
+                  AND EXISTS (
+                      SELECT 1 FROM transaksi t
+                       WHERE t.id_pelanggan = p.id_pelanggan
+                  )""",
+            (NAMA_PELANGGAN_UJI, NO_HP_PELANGGAN_UJI),
+        ).fetchone()[0]
     print(
         f"Dihapus: {nota} nota simulasi, {audit} audit nota simulasi, "
-        f"dan {pel} pelanggan simulasi."
+        f"{pel} pelanggan simulasi, dan {pel_tes} pelanggan uji tanpa nota."
     )
+    if tes_tertahan:
+        print("Pelanggan uji dipertahankan karena masih memiliki nota.")
     print("Data nyata tidak disentuh.")
 
 
@@ -382,7 +425,7 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=20260101,
                         help="Seed RNG agar isi deterministik (default: 20260101).")
     parser.add_argument("--hapus", action="store_true",
-                        help="Hapus hanya nota SIM- dan pelanggan [SIM] yang tidak punya nota.")
+                        help="Hapus nota SIM-, pelanggan [SIM], dan pelanggan uji tanpa nota.")
     parser.add_argument("--dry-run", action="store_true",
                         help="Tampilkan rencana tanpa mengubah database.")
     args = parser.parse_args()

@@ -2751,13 +2751,7 @@ def halaman_panduan_akses() -> None:
 
 
 def main() -> None:
-    db_baru = not database.PATH_DB.exists() or database.PATH_DB.stat().st_size == 0
-    if db_baru:
-        import seed_simulasi
-
-        seed_simulasi.siapkan_database_baru(database.PATH_DB)
-    else:
-        database.inisialisasi()
+    database.inisialisasi()
     if "user" not in st.session_state:
         halaman_login()
         return
