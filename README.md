@@ -2,6 +2,7 @@
 
 **URL aplikasi live:** https://ultralaundryy.streamlit.app/  
 **Repositori:** https://github.com/haikalnptpl-png/Ultralaundryy  
+**Riwayat commit:** [Lihat commit di branch `main`](https://github.com/haikalnptpl-png/Ultralaundryy/commits/main)
 
 **Laporan kelompok (PDF):** [Kelompok 1 — Ultra Laundry](Kelompok%201_Ultra%20Laundry..pdf)
 
